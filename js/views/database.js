@@ -134,6 +134,7 @@ const renderPlayers = () => {
         { key: 'uuid', label: 'UUID' },
         { key: 'last_seen', label: 'Last Seen' },
         { key: 'last_server_ip', label: 'Last Server' },
+        { key: 'total_seconds', label: 'Playtime' },
     ];
     return `
         <div class="db-table-wrap">
@@ -150,6 +151,7 @@ const renderPlayers = () => {
                         <td class="mono dim">${esc(p.uuid)}</td>
                         <td class="mono dim">${fmtDate(p.last_seen)}</td>
                         <td class="dim">${esc(p.last_server_ip ?? '-')}</td>
+                        <td class="dim">${fmtPlaytime(p.total_seconds)}</td>
                     </tr>
                     `).join('')}
                 </tbody>
@@ -311,6 +313,15 @@ const exportCsv = (chat) => {
 const fmtDate = (iso) => {
     if (!iso) return '-';
     return new Date(iso).toLocaleString('sv').replace('T', ' ');
+};
+
+const fmtPlaytime = (secs) => {
+    if (!secs) return '-';
+    const h = Math.floor(secs / 3600);
+    const m = Math.floor((secs % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m`;
+    if (m > 0) return `${m}m`;
+    return `${secs}s`;
 };
 
 const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
