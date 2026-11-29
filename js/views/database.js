@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { toast } from '../toast.js';
 
 const DB_CHAT_LIMIT = 500;
 
@@ -15,6 +16,15 @@ export const mount = async (container) => {
     _chat = chat;
     _container.innerHTML = renderPage(players, chat);
     document.getElementById('btn-export-csv')?.addEventListener('click', () => exportCsv(_chat));
+    document.getElementById('btn-clear-db')?.addEventListener('click', async () => {
+        const r = await api.dbClear().catch(() => null);
+        if (r?.cleared) {
+            toast('Database cleared', false);
+            await mount(_container);
+        } else {
+            toast('Clear failed', true);
+        }
+    });
 };
 
 const renderLoading = () => `
@@ -38,6 +48,9 @@ const renderPage = (players, chat) => `
                 ${chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
             </div>
             ${renderChat(chat)}
+            <div style="margin-top:40px">
+                <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
+            </div>
         </div>
     </div>
 `;

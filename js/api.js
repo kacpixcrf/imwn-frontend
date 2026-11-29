@@ -35,6 +35,7 @@ export const quitGame = (uuids) =>
 export const dbPlayers = () => get('/api/db/players');
 export const dbPlayer = (uuid) => get(`/api/db/players/${encodeURIComponent(uuid)}`);
 export const dbChat = (limit = 500) => get(`/api/db/chat?limit=${limit}`);
+export const dbClear = () => post('/api/db/clear', {});
 
 const h = () => {
     const { key } = getConfig();
