@@ -32,5 +32,3 @@ export const clearSelected = () => { _selected.clear(); emit('selection'); };
 
 export const getView = () => _view;
 export const setView = (v) => { _view = v; emit('view'); };
-
-export const getPlayerByUuid = (uuid) => _players.find(p => p.uuid === uuid);
