@@ -31,6 +31,55 @@ html, body {
     -webkit-font-smoothing: antialiased;
 }
 
+#splash {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.4s ease;
+}
+
+#splash.leaving {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.splash-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.splash-bar {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 1px;
+    background: var(--accent);
+    animation: splash-sweep 1.6s ease-in-out infinite;
+}
+
+@keyframes splash-sweep {
+    0%   { left: 0;    width: 0; }
+    45%  { left: 0;    width: 100%; }
+    55%  { left: 0;    width: 100%; }
+    100% { left: 100%; width: 0; }
+}
+
+#app {
+    opacity: 0;
+    transition: opacity 0.35s ease;
+}
+
+#app.ready {
+    opacity: 1;
+}
+
 button {
     cursor: pointer;
     border: none;

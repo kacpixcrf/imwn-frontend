@@ -7,6 +7,19 @@ import { listPlayers } from './api.js';
 
 const app = document.getElementById('app');
 let pollId = null;
+let splashDone = false;
+
+const dismissSplash = () => {
+    if (splashDone) return;
+    splashDone = true;
+    const splash = document.getElementById('splash');
+    if (!splash) return;
+    splash.classList.add('leaving');
+    setTimeout(() => {
+        splash.remove();
+        app.classList.add('ready');
+    }, 400);
+};
 
 const buildLayout = () => `
     <div class="layout">
@@ -31,6 +44,7 @@ const renderMain = () => {
 const render = () => {
     if (!isConfigured()) {
         stopPoll();
+        dismissSplash();
         renderSettings(app, () => { startPoll(); render(); });
         return;
     }
@@ -51,6 +65,7 @@ const fetchPlayers = async () => {
         const data = await listPlayers();
         if (Array.isArray(data)) setPlayers(data);
     } catch {}
+    dismissSplash();
 };
 
 const startPoll = () => {

@@ -1,4 +1,4 @@
-import { getPlayers, getSelected, toggleSelect, isLoading } from '../state.js';
+import { getPlayers, getSelected, toggleSelect } from '../state.js';
 
 let _container = null;
 
@@ -28,17 +28,6 @@ const stateLabel = (state) => {
 };
 
 const full = () => {
-    if (isLoading()) {
-        _container.innerHTML = `
-            <div class="skeleton-wrap">
-                <div class="skeleton"></div>
-                <div class="skeleton"></div>
-                <div class="skeleton"></div>
-            </div>
-        `;
-        return;
-    }
-
     const players = getPlayers();
     const sel = getSelected();
 
