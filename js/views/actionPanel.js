@@ -11,15 +11,46 @@ const PORT_MAX = 65535;
 const IP_PATTERN = /^[a-zA-Z0-9.\-:]*$/;
 
 let _container = null;
+let _hasInGame = false;
+let _hasInMenu = false;
 
 export const mount = (container) => {
     _container = container;
+    _hasInGame = false;
+    _hasInMenu = false;
     render();
 };
 
 export const refresh = () => {
     if (!_container) return;
+    const sel = getSelected();
+    const players = getPlayers();
+    const selPlayers = players.filter(p => sel.has(p.uuid));
+    const uuids = [...sel];
+
+    if (uuids.length === 0) {
+        render();
+        return;
+    }
+
+    const newHasInGame = selPlayers.some(p => p.state !== 'menu');
+    const newHasInMenu = selPlayers.some(p => p.state === 'menu');
+
+    if (newHasInGame === _hasInGame && newHasInMenu === _hasInMenu) {
+        updateTags(selPlayers);
+        return;
+    }
+
     preserveInputs(() => render());
+};
+
+const updateTags = (selPlayers) => {
+    const bar = _container.querySelector('.selected-bar');
+    if (!bar) return;
+    const btn = bar.querySelector('#ap-clear');
+    const btnHtml = btn ? btn.outerHTML : '<button class="btn btn-sm" id="ap-clear">Clear</button>';
+    bar.innerHTML = selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('') + btnHtml;
+    bar.querySelector('#ap-clear')?.addEventListener('click', clearSelected);
 };
 
 const preserveInputs = (fn) => {
@@ -58,11 +89,15 @@ const render = () => {
 
     if (uuids.length === 0) {
         _container.innerHTML = '<div class="panel-empty">Select a player</div>';
+        _hasInGame = false;
+        _hasInMenu = false;
         return;
     }
 
     const hasInGame = selPlayers.some(p => p.state !== 'menu');
     const hasInMenu = selPlayers.some(p => p.state === 'menu');
+    _hasInGame = hasInGame;
+    _hasInMenu = hasInMenu;
 
     _container.innerHTML = `
         <div class="selected-bar">
@@ -182,7 +217,7 @@ const bind = (uuids) => {
         const portRaw = document.getElementById('ap-port').value.trim() || '25565';
         const port = Number(portRaw);
         if (!ip || !isValidIp(ip)) { toast('Invalid IP', true); return; }
-        if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }
+        if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }\
         let anyOk = false;
         for (const uuid of uuids) {
             const r = await joinServer(uuid, ip, port).catch(() => null);
