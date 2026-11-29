@@ -19,6 +19,8 @@ export const toggleSelect = (uuid) => {
     emit('selection');
 };
 export const clearSelected = () => { _selected.clear(); emit('selection'); };
+export const selectAll = () => { _players.forEach(p => _selected.add(p.uuid)); emit('selection'); };
+export const isAllSelected = () => _players.length > 0 && _players.every(p => _selected.has(p.uuid));
 
 export const getView = () => _view;
 export const setView = (v) => { _view = v; emit('view'); };
