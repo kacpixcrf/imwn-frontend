@@ -86,38 +86,32 @@ const render = () => {
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
         <div class="main-panel">
+            ${!allInMenu ? `
             <div class="section">
                 <div class="section-label">Message</div>
                 <div class="row">
-                    <input id="ap-msg" type="text" placeholder="Message text" maxlength="${MC_CHAT_MAX}" ${allInMenu ? 'disabled' : ''}>
-                    <button class="btn btn-accent" id="ap-btn-msg" ${allInMenu ? 'disabled' : ''}>Send</button>
+                    <input id="ap-msg" type="text" placeholder="Message text" maxlength="${MC_CHAT_MAX}">
+                    <button class="btn btn-accent" id="ap-btn-msg">Send</button>
                 </div>
-                ${allInMenu ? '<div class="field-hint">All selected players are in menu</div>' : ''}
             </div>
             <div class="section">
                 <div class="section-label">Command</div>
                 <div class="row">
-                    <input id="ap-cmd" type="text" placeholder="No leading slash" maxlength="${MC_COMMAND_MAX}" ${allInMenu ? 'disabled' : ''}>
-                    <button class="btn btn-accent" id="ap-btn-cmd" ${allInMenu ? 'disabled' : ''}>Run</button>
+                    <input id="ap-cmd" type="text" placeholder="No leading slash" maxlength="${MC_COMMAND_MAX}">
+                    <button class="btn btn-accent" id="ap-btn-cmd">Run</button>
                 </div>
-                ${allInMenu ? '<div class="field-hint">All selected players are in menu</div>' : ''}
             </div>
+            ` : ''}
+            ${!allInGame ? `
             <div class="section">
                 <div class="section-label">Join Server</div>
                 <div class="row">
-                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2" ${allInGame ? 'disabled' : ''}>
-                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:1;min-width:0" ${allInGame ? 'disabled' : ''}>
-                    <button class="btn btn-accent" id="ap-btn-join" ${allInGame ? 'disabled' : ''}>Join</button>
-                </div>
-                ${allInGame ? '<div class="field-hint">No selected players are in menu</div>' : ''}
-            </div>
-            <div class="section">
-                <div class="section-label">Disconnect</div>
-                <div class="row">
-                    <input id="ap-dc-reason" type="text" placeholder="Reason (optional)" maxlength="${MC_REASON_MAX}">
-                    <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
+                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2">
+                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:1;min-width:0">
+                    <button class="btn btn-accent" id="ap-btn-join">Join</button>
                 </div>
             </div>
+            ` : ''}
         </div>
     `;
 
