@@ -1,4 +1,6 @@
-let _players = [];
+const STORAGE_KEY = 'imwn_players';
+
+let _players = (() => { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; } })();
 let _selected = new Set();
 let _view = 'main';
 let _detailUuid = null;
@@ -10,7 +12,13 @@ const emit = (type) => _listeners[type].forEach(fn => fn());
 export const on = (type, fn) => _listeners[type].push(fn);
 
 export const getPlayers = () => _players;
-export const setPlayers = (p) => { _players = p; emit('players'); };
+export const setPlayers = (p) => {
+    _players = p;
+    _selected = new Set([..._selected].filter(uuid => p.some(pl => pl.uuid === uuid)));
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); } catch {}
+    emit('players');
+    emit('selection');
+};
 
 export const getSelected = () => _selected;
 export const toggleSelect = (uuid) => {

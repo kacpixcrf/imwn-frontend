@@ -1,4 +1,4 @@
-import { getPlayers, getSelected, toggleSelect, openDetail, selectAll, isAllSelected, clearSelected } from '../state.js';
+import { getPlayers, getSelected, toggleSelect, selectAll, isAllSelected, clearSelected } from '../state.js';
 
 let _container = null;
 
@@ -17,12 +17,17 @@ export const syncSelection = () => {
     const sel = getSelected();
     const allSelected = isAllSelected();
 
-    const allCard = _container.querySelector('.player-card-all');
-    if (allCard) allCard.classList.toggle('selected', allSelected);
-
+    _container.querySelector('.player-card-all')?.classList.toggle('selected', allSelected);
     _container.querySelectorAll('.player-card[data-uuid]').forEach(card => {
         card.classList.toggle('selected', sel.has(card.dataset.uuid));
     });
+};
+
+const stateLabel = (state) => {
+    if (state === 'menu') return 'Menu';
+    if (state === 'singleplayer') return 'Singleplayer';
+    if (state === 'on_server') return 'Server';
+    return state;
 };
 
 const full = () => {
@@ -37,20 +42,19 @@ const full = () => {
 
     _container.innerHTML = `
         <div class="player-card player-card-all ${allSelected ? 'selected' : ''}">
-            <div class="player-dot player-dot-all"></div>
             <div class="player-info">
                 <div class="player-name">All Players</div>
                 <div class="player-sub">${players.length} online</div>
             </div>
         </div>
+        <div class="list-divider"></div>
         ${players.map(p => `
         <div class="player-card ${sel.has(p.uuid) ? 'selected' : ''}" data-uuid="${p.uuid}">
-            <div class="player-dot"></div>
+            <div class="player-dot ${p.state === 'menu' ? 'player-dot-menu' : ''}"></div>
             <div class="player-info">
                 <div class="player-name">${esc(p.name)}</div>
-                <div class="player-sub">${p.state}</div>
+                <div class="player-sub">${stateLabel(p.state)}</div>
             </div>
-            <button class="detail-btn" data-uuid="${p.uuid}" title="Details">›</button>
         </div>
         `).join('')}
     `;
@@ -61,17 +65,7 @@ const full = () => {
     });
 
     _container.querySelectorAll('.player-card[data-uuid]').forEach(card => {
-        card.addEventListener('click', e => {
-            if (e.target.closest('.detail-btn')) return;
-            toggleSelect(card.dataset.uuid);
-        });
-    });
-
-    _container.querySelectorAll('.detail-btn').forEach(btn => {
-        btn.addEventListener('click', e => {
-            e.stopPropagation();
-            openDetail(btn.dataset.uuid);
-        });
+        card.addEventListener('click', () => toggleSelect(card.dataset.uuid));
     });
 };
 

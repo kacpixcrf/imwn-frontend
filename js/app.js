@@ -17,11 +17,6 @@ const buildLayout = () => `
                 <button class="btn-ghost" id="hdr-settings">Settings</button>
             </div>
             <div class="sidebar-body" id="player-list"></div>
-            <div class="sidebar-footer">
-                <span style="font-size:11px;color:var(--text-muted)">
-                    <span class="refresh-dot"></span>Live
-                </span>
-            </div>
         </div>
         <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column"></div>
     </div>

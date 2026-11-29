@@ -60,11 +60,11 @@
 .player-card {
     display: flex;
     align-items: center;
-    padding: 9px 16px;
+    padding: 10px 16px;
     gap: 10px;
     cursor: pointer;
     user-select: none;
-    transition: background 0.08s;
+    transition: background 0.1s, color 0.1s;
 }
 
 .player-card:hover {
@@ -75,6 +75,24 @@
     background: var(--surface-3);
 }
 
+.player-card-all {
+    opacity: 0.6;
+}
+
+.player-card-all:hover {
+    opacity: 1;
+}
+
+.player-card-all.selected {
+    opacity: 1;
+}
+
+.list-divider {
+    height: 1px;
+    background: var(--surface-3);
+    margin: 4px 0;
+}
+
 .player-dot {
     width: 6px;
     height: 6px;
@@ -82,7 +100,7 @@
     flex-shrink: 0;
 }
 
-.player-dot-all {
+.player-dot-menu {
     background: var(--text-muted);
 }
 
@@ -104,25 +122,16 @@
     color: var(--accent);
 }
 
+.player-card-all.selected .player-name {
+    color: var(--accent);
+}
+
 .player-sub {
     font-size: 11px;
     color: var(--text-dim);
     text-transform: uppercase;
     letter-spacing: 0.05em;
     margin-top: 1px;
-}
-
-.detail-btn {
-    color: var(--text-muted);
-    font-size: 15px;
-    line-height: 1;
-    padding: 2px 4px;
-    flex-shrink: 0;
-    transition: color 0.1s;
-}
-
-.detail-btn:hover {
-    color: var(--text-dim);
 }
 
 .section-group-label {
@@ -295,20 +304,6 @@
     text-align: center;
     color: var(--text-muted);
     font-size: 13px;
-}
-
-.refresh-dot {
-    width: 5px;
-    height: 5px;
-    background: var(--success);
-    display: inline-block;
-    margin-right: 4px;
-    animation: pulse 2s infinite;
-}
-
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.3; }
 }
 
 .back-btn {
