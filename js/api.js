@@ -1,8 +1,6 @@
 import { getConfig } from './config.js';
 
 export const listPlayers = () => get('/api/players');
-export const getPlayer = (uuid) => get(`/api/players/${uuid}`);
-export const getPlayerChat = (uuid, limit = 50) => get(`/api/players/${uuid}/chat?limit=${limit}`);
 
 export const sendMessage = (uuids, message) =>
     post('/api/chat/message', { target_uuids: uuids, message });

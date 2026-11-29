@@ -137,7 +137,7 @@ document.addEventListener('click', (e) => {
 
 window.addEventListener('popstate', render);
 
-on('players', () => { refreshList(); });
+on('players', () => { refreshList(); refreshActions(); });
 on('selection', () => { syncSelection(); refreshActions(); });
 
 render();

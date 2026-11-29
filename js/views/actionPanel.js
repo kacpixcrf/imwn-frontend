@@ -1,5 +1,5 @@
 import { getSelected, getPlayers, clearSelected } from '../state.js';
-import * as api from '../api.js';
+import { sendMessage, sendCommand, joinServer, disconnect } from '../api.js';
 import { toast } from '../toast.js';
 
 const MC_CHAT_MAX = 256;
@@ -49,8 +49,9 @@ const buildToast = (r, nameMap, action) => {
     if (r.error) return { msg: r.error, err: true };
 
     const labels = {
-        message:    { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
-        command:    { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
+        message: { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
+        command: { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
+        disconnect: { sent: 'Disconnected', menu: 'In menu', nc: 'Not connected' },
     }[action] || { sent: 'Done', menu: 'In menu', nc: 'Not connected' };
 
     const parts = [];
@@ -67,16 +68,13 @@ const render = () => {
     const players = getPlayers();
     const selPlayers = players.filter(p => sel.has(p.uuid));
     const uuids = [...sel];
-    const n = uuids.length;
 
-    if (n === 0) {
+    if (uuids.length === 0) {
         _container.innerHTML = '<div class="panel-empty">Select a player</div>';
         return;
     }
 
     const nameMap = Object.fromEntries(selPlayers.map(p => [p.uuid, p.name]));
-    const allInMenu = selPlayers.length > 0 && selPlayers.every(p => p.state === 'menu');
-    const allInGame = selPlayers.length > 0 && selPlayers.every(p => p.state !== 'menu');
 
     _container.innerHTML = `
         <div class="selected-bar">
@@ -84,7 +82,6 @@ const render = () => {
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
         <div class="main-panel">
-            ${!allInMenu ? `
             <div class="section">
                 <div class="section-label">Message</div>
                 <div class="row">
@@ -99,8 +96,6 @@ const render = () => {
                     <button class="btn btn-accent" id="ap-btn-cmd">Run</button>
                 </div>
             </div>
-            ` : ''}
-            ${!allInGame ? `
             <div class="section">
                 <div class="section-label">Join Server</div>
                 <div class="row">
@@ -109,7 +104,12 @@ const render = () => {
                     <button class="btn btn-accent" id="ap-btn-join">Join</button>
                 </div>
             </div>
-            ` : ''}
+            <div class="section">
+                <div class="section-label">Disconnect</div>
+                <div class="row">
+                    <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
+                </div>
+            </div>
         </div>
     `;
 
@@ -136,7 +136,7 @@ const bind = (uuids, nameMap) => {
     document.getElementById('ap-btn-msg')?.addEventListener('click', async () => {
         const msg = document.getElementById('ap-msg').value.trim();
         if (!msg) return;
-        const r = await api.sendMessage(uuids, msg).catch(() => null);
+        const r = await sendMessage(uuids, msg).catch(() => null);
         const { msg: text, err } = buildToast(r, nameMap, 'message');
         toast(text, err);
         if (r && !r.error) document.getElementById('ap-msg').value = '';
@@ -145,7 +145,7 @@ const bind = (uuids, nameMap) => {
     document.getElementById('ap-btn-cmd')?.addEventListener('click', async () => {
         const cmd = document.getElementById('ap-cmd').value.trim();
         if (!cmd) return;
-        const r = await api.sendCommand(uuids, cmd).catch(() => null);
+        const r = await sendCommand(uuids, cmd).catch(() => null);
         const { msg: text, err } = buildToast(r, nameMap, 'command');
         toast(text, err);
         if (r && !r.error) document.getElementById('ap-cmd').value = '';
@@ -157,10 +157,10 @@ const bind = (uuids, nameMap) => {
         const port = Number(portRaw);
         if (!ip || !isValidIp(ip)) { toast('Invalid IP', true); return; }
         if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }
-        let sent = [];
-        let failed = [];
+        const sent = [];
+        const failed = [];
         for (const uuid of uuids) {
-            const r = await api.joinServer(uuid, ip, port).catch(() => null);
+            const r = await joinServer(uuid, ip, port).catch(() => null);
             if (r?.error === 'player_not_in_menu') failed.push(nameMap[uuid] || uuid);
             else if (r?.sent?.length) sent.push(nameMap[uuid] || uuid);
         }
@@ -168,6 +168,12 @@ const bind = (uuids, nameMap) => {
         if (sent.length) parts.push(`Joining: ${sent.join(', ')}`);
         if (failed.length) parts.push(`In game: ${failed.join(', ')}`);
         toast(parts.join(' | ') || 'No players', !sent.length);
+    });
+
+    document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
+        const r = await disconnect(uuids).catch(() => null);
+        const { msg: text, err } = buildToast(r, nameMap, 'disconnect');
+        toast(text, err);
     });
 };
 
