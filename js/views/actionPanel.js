@@ -8,21 +8,27 @@ const MC_COMMAND_MAX = 256;
 const MC_IP_MAX = 253;
 const PORT_MIN = 1;
 const PORT_MAX = 65535;
-const CHAT_LIMIT = 30;
+const CHAT_LIMIT = 50;
+const MOVE_SEND_INTERVAL = 400;
+const MOVE_DURATION_MS = 800;
 
 const IP_PATTERN = /^[a-zA-Z0-9.\-:]*$/;
 
 let _container = null;
 let _hasInGame = false;
 let _hasInMenu = false;
+let _view = 'controls';
 let _chatUuid = null;
 let _chatPollId = null;
+let _moveIntervals = {};
 
 export const mount = (container) => {
     _container = container;
     _hasInGame = false;
     _hasInMenu = false;
+    _view = 'controls';
     stopChatPoll();
+    stopAllMove();
     render();
 };
 
@@ -35,6 +41,8 @@ export const refresh = () => {
 
     if (uuids.length === 0) {
         stopChatPoll();
+        stopAllMove();
+        _view = 'controls';
         render();
         return;
     }
@@ -44,7 +52,7 @@ export const refresh = () => {
 
     if (newHasInGame === _hasInGame && newHasInMenu === _hasInMenu) {
         updateTags(selPlayers);
-        maybeRestartChatPoll(uuids);
+        if (_view === 'controls') updateStats(selPlayers);
         return;
     }
 
@@ -57,7 +65,13 @@ const updateTags = (selPlayers) => {
     const btn = bar.querySelector('#ap-clear');
     const btnHtml = btn ? btn.outerHTML : '<button class="btn btn-sm" id="ap-clear">Clear</button>';
     bar.innerHTML = selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('') + btnHtml;
-    bar.querySelector('#ap-clear')?.addEventListener('click', clearSelected);
+    bar.querySelector('#ap-clear')?.addEventListener('click', () => { stopAllMove(); clearSelected(); });
+};
+
+const updateStats = (selPlayers) => {
+    const el = _container.querySelector('.ap-stats');
+    if (!el) return;
+    el.innerHTML = renderStats(selPlayers);
 };
 
 const preserveInputs = (fn) => {
@@ -89,6 +103,26 @@ const handle = (r, action) => {
     return true;
 };
 
+const dimLabel = (dim) => {
+    if (!dim) return '';
+    if (dim.includes('nether')) return 'Nether';
+    if (dim.includes('end')) return 'End';
+    return 'Overworld';
+};
+
+const renderStats = (selPlayers) => {
+    if (selPlayers.length !== 1) return '';
+    const p = selPlayers[0];
+    if (p.state === 'menu') return '';
+    const parts = [];
+    if (p.ip) parts.push(`<span class="stat-item"><span class="stat-label">IP</span>${esc(p.ip)}</span>`);
+    if (p.health != null) parts.push(`<span class="stat-item"><span class="stat-label">HP</span>${Math.round(p.health * 10) / 10}</span>`);
+    if (p.food != null) parts.push(`<span class="stat-item"><span class="stat-label">Food</span>${p.food}</span>`);
+    if (p.x != null) parts.push(`<span class="stat-item"><span class="stat-label">XYZ</span>${Math.round(p.x)} ${Math.round(p.y)} ${Math.round(p.z)}</span>`);
+    if (p.dimension) parts.push(`<span class="stat-item"><span class="stat-label">Dim</span>${esc(dimLabel(p.dimension))}</span>`);
+    return parts.join('');
+};
+
 const render = () => {
     const sel = getSelected();
     const players = getPlayers();
@@ -97,6 +131,7 @@ const render = () => {
 
     if (uuids.length === 0) {
         stopChatPoll();
+        stopAllMove();
         _container.innerHTML = '<div class="panel-empty">Select a player</div>';
         _hasInGame = false;
         _hasInMenu = false;
@@ -109,32 +144,55 @@ const render = () => {
     _hasInMenu = hasInMenu;
 
     const singleUuid = uuids.length === 1 ? uuids[0] : null;
+    const statsHtml = renderStats(selPlayers);
+
+    if (_view === 'chat') {
+        _container.innerHTML = `
+            <div class="selected-bar">
+                ${selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('')}
+                <button class="btn btn-sm" id="ap-clear">Clear</button>
+            </div>
+            <div class="ap-chat-view">
+                <div class="ap-chat-view-header">
+                    <button class="btn btn-sm" id="ap-chat-back">Back</button>
+                </div>
+                <div class="ap-chat-log" id="ap-chat-log"><div class="ap-chat-loading">Loading...</div></div>
+            </div>
+        `;
+        document.getElementById('ap-clear')?.addEventListener('click', () => { stopAllMove(); clearSelected(); });
+        document.getElementById('ap-chat-back')?.addEventListener('click', () => { stopChatPoll(); _view = 'controls'; render(); });
+        if (singleUuid) startChatPoll(singleUuid);
+        return;
+    }
+
+    stopChatPoll();
 
     _container.innerHTML = `
         <div class="selected-bar">
             ${selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('')}
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
-        <div class="main-panel">
+        ${statsHtml ? `<div class="ap-stats">${statsHtml}</div>` : ''}
+        <div class="ap-sections">
             ${hasInGame ? `
-            <div class="section">
-                <div class="section-label">Message</div>
-                <div class="row">
+            <div class="ap-section">
+                <div class="ap-section-label">Message</div>
+                <div class="ap-row">
                     <input id="ap-msg" type="text" placeholder="Message text" maxlength="${MC_CHAT_MAX}">
                     <button class="btn btn-accent" id="ap-btn-msg">Send</button>
                 </div>
             </div>
-            <div class="section">
-                <div class="section-label">Command</div>
-                <div class="row">
+            <div class="ap-section">
+                <div class="ap-section-label">Command</div>
+                <div class="ap-row">
                     <input id="ap-cmd" type="text" placeholder="No leading slash" maxlength="${MC_COMMAND_MAX}">
                     <button class="btn btn-accent" id="ap-btn-cmd">Run</button>
                 </div>
             </div>
-            <div class="section">
-                <div class="section-label">Text</div>
-                <div class="row">
-                    <select id="ap-text-type">
+            <div class="ap-section">
+                <div class="ap-section-label">Text</div>
+                <div class="ap-row">
+                    <select id="ap-text-type" style="flex:0 0 100px">
                         <option value="title">Title</option>
                         <option value="subtitle">Subtitle</option>
                         <option value="actionbar">Action Bar</option>
@@ -145,25 +203,25 @@ const render = () => {
             </div>
             ` : ''}
             ${hasInMenu ? `
-            <div class="section">
-                <div class="section-label">Join Server</div>
-                <div class="row">
+            <div class="ap-section">
+                <div class="ap-section-label">Join Server</div>
+                <div class="ap-row">
                     <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2">
                     <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:0 0 70px;min-width:0">
                     <button class="btn btn-accent" id="ap-btn-join">Join</button>
                 </div>
             </div>
             ` : ''}
-            <div class="section">
-                <div class="section-label">Open URL</div>
-                <div class="row">
+            <div class="ap-section">
+                <div class="ap-section-label">Open URL</div>
+                <div class="ap-row">
                     <input id="ap-url" type="text" placeholder="https://...">
                     <button class="btn btn-accent" id="ap-btn-url">Open</button>
                 </div>
             </div>
             ${hasInGame ? `
-            <div class="section">
-                <div class="section-label">Move</div>
+            <div class="ap-section">
+                <div class="ap-section-label">Move</div>
                 <div class="move-grid">
                     <div></div>
                     <button class="btn move-btn" data-dir="forward">W</button>
@@ -175,53 +233,50 @@ const render = () => {
                     <button class="btn move-btn" data-dir="sneak">Sneak</button>
                     <button class="btn move-btn" data-dir="sprint">Sprint</button>
                 </div>
-                <div class="row" style="margin-top:8px">
-                    <label class="move-label">ms</label>
-                    <input id="ap-move-ms" type="text" inputmode="numeric" value="500" style="flex:0 0 70px;min-width:0">
+            </div>
+            <div class="ap-section">
+                <div class="ap-section-label">Actions</div>
+                <div class="ap-btn-grid">
+                    <button class="btn ap-full-btn" id="ap-btn-respawn">Respawn</button>
+                    <button class="btn ap-full-btn" id="ap-btn-close">Close GUI</button>
+                    <button class="btn ap-full-btn" id="ap-btn-drop">Drop Item</button>
+                    <button class="btn ap-full-btn" id="ap-btn-dropall">Drop Stack</button>
                 </div>
             </div>
-            <div class="section">
-                <div class="section-label">Actions</div>
-                <div class="row">
-                    <button class="btn" id="ap-btn-respawn">Respawn</button>
-                    <button class="btn" id="ap-btn-close">Close GUI</button>
-                    <button class="btn" id="ap-btn-drop">Drop Item</button>
-                    <button class="btn" id="ap-btn-dropall">Drop Stack</button>
-                </div>
-            </div>
-            <div class="section">
-                <div class="section-label">Disconnect</div>
-                <div class="row">
-                    <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
-                </div>
+            <div class="ap-section">
+                <div class="ap-section-label">Disconnect</div>
+                <button class="btn btn-danger ap-full-btn" id="ap-btn-dc">Disconnect</button>
             </div>
             ` : ''}
-            <div class="section">
-                <div class="section-label">Quit Game</div>
-                <div class="row">
-                    <button class="btn btn-danger" id="ap-btn-quit">Quit</button>
-                </div>
+            <div class="ap-section">
+                <div class="ap-section-label">Quit Game</div>
+                <button class="btn btn-danger ap-full-btn" id="ap-btn-quit">Quit</button>
             </div>
             ${singleUuid ? `
-            <div class="section">
-                <div class="section-label">Chat</div>
-                <div class="ap-chat-log" id="ap-chat-log"><div class="ap-chat-loading">Loading...</div></div>
+            <div class="ap-section">
+                <button class="btn ap-full-btn" id="ap-btn-chat">Chat</button>
             </div>
             ` : ''}
         </div>
     `;
 
+    restoreMoveToggleState();
     bind(uuids);
+};
 
-    if (singleUuid) {
-        startChatPoll(singleUuid);
-    } else {
-        stopChatPoll();
-    }
+const restoreMoveToggleState = () => {
+    Object.keys(_moveIntervals).forEach(dir => {
+        const btn = _container.querySelector(`.move-btn[data-dir="${dir}"]`);
+        if (btn) btn.classList.add('move-active');
+    });
+};
+
+const stopAllMove = () => {
+    Object.values(_moveIntervals).forEach(id => clearInterval(id));
+    _moveIntervals = {};
 };
 
 const startChatPoll = (uuid) => {
-    if (_chatUuid === uuid && _chatPollId) return;
     stopChatPoll();
     _chatUuid = uuid;
     fetchChat(uuid);
@@ -231,12 +286,6 @@ const startChatPoll = (uuid) => {
 const stopChatPoll = () => {
     if (_chatPollId) { clearInterval(_chatPollId); _chatPollId = null; }
     _chatUuid = null;
-};
-
-const maybeRestartChatPoll = (uuids) => {
-    const singleUuid = uuids.length === 1 ? uuids[0] : null;
-    if (!singleUuid) { stopChatPoll(); return; }
-    if (_chatUuid !== singleUuid) startChatPoll(singleUuid);
 };
 
 const fetchChat = async (uuid) => {
@@ -257,7 +306,6 @@ const fetchChat = async (uuid) => {
         el.innerHTML = data.map(c => `
             <div class="ap-chat-entry">
                 <span class="ap-chat-time">${fmtTime(c.sent_at)}</span>
-                <span class="kind-tag kind-${esc(c.kind)}">${esc(c.kind)}</span>
                 <span class="ap-chat-content">${esc(c.content)}</span>
             </div>
         `).join('');
@@ -266,7 +314,12 @@ const fetchChat = async (uuid) => {
 };
 
 const bind = (uuids) => {
-    document.getElementById('ap-clear')?.addEventListener('click', clearSelected);
+    document.getElementById('ap-clear')?.addEventListener('click', () => { stopAllMove(); clearSelected(); });
+
+    document.getElementById('ap-btn-chat')?.addEventListener('click', () => {
+        _view = 'chat';
+        render();
+    });
 
     const ipEl = document.getElementById('ap-ip');
     const portEl = document.getElementById('ap-port');
@@ -327,11 +380,18 @@ const bind = (uuids) => {
     });
 
     _container.querySelectorAll('.move-btn[data-dir]').forEach(btn => {
-        btn.addEventListener('click', async () => {
+        btn.addEventListener('click', () => {
             const dir = btn.dataset.dir;
-            const ms = Math.max(50, Math.min(10000, parseInt(document.getElementById('ap-move-ms')?.value || '500', 10) || 500));
-            const r = await movePlayer(uuids, dir, ms).catch(() => null);
-            handle(r, `Move ${dir}`);
+            if (_moveIntervals[dir]) {
+                clearInterval(_moveIntervals[dir]);
+                delete _moveIntervals[dir];
+                btn.classList.remove('move-active');
+            } else {
+                const send = () => movePlayer(uuids, dir, MOVE_DURATION_MS).catch(() => null);
+                send();
+                _moveIntervals[dir] = setInterval(send, MOVE_SEND_INTERVAL);
+                btn.classList.add('move-active');
+            }
         });
     });
 
@@ -369,10 +429,7 @@ const bind = (uuids) => {
 const fmtTime = (iso) => {
     if (!iso) return '';
     const d = new Date(iso);
-    const hh = String(d.getHours()).padStart(2, '0');
-    const mm = String(d.getMinutes()).padStart(2, '0');
-    const ss = String(d.getSeconds()).padStart(2, '0');
-    return `${hh}:${mm}:${ss}`;
+    return `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}:${String(d.getSeconds()).padStart(2,'0')}`;
 };
 
 const isValidIp = (val) => val.length > 0 && val.length <= MC_IP_MAX && IP_PATTERN.test(val);

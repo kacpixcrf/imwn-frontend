@@ -27,35 +27,14 @@ const stateLabel = (state) => {
     return state;
 };
 
-const dimLabel = (dim) => {
-    if (!dim) return '';
-    if (dim.includes('nether')) return 'Nether';
-    if (dim.includes('end')) return 'End';
-    return '';
-};
-
 const fmtOnline = (secs) => {
-    if (!secs && secs !== 0) return '';
+    if (secs == null) return '';
     const h = Math.floor(secs / 3600);
     const m = Math.floor((secs % 3600) / 60);
     const s = secs % 60;
     if (h > 0) return `${h}h ${m}m`;
     if (m > 0) return `${m}m ${s}s`;
     return `${s}s`;
-};
-
-const renderMeta = (p) => {
-    const parts = [];
-    if (p.state === 'on_server' && p.ip) parts.push(esc(p.ip));
-    if (p.state !== 'menu') {
-        const dim = dimLabel(p.dimension);
-        if (dim) parts.push(dim);
-        if (p.x != null) parts.push(`${Math.round(p.x)}, ${Math.round(p.y)}, ${Math.round(p.z)}`);
-        if (p.health != null) parts.push(`HP ${Math.round(p.health * 10) / 10}`);
-        if (p.food != null) parts.push(`Food ${p.food}`);
-    }
-    if (p.online_seconds != null) parts.push(fmtOnline(p.online_seconds));
-    return parts.join(' \u00b7 ');
 };
 
 const full = () => {
@@ -72,8 +51,7 @@ const full = () => {
             <div class="player-dot ${p.state === 'menu' ? 'player-dot-menu' : ''}"></div>
             <div class="player-info">
                 <div class="player-name">${esc(p.name)}</div>
-                <div class="player-sub">${stateLabel(p.state)}</div>
-                ${renderMeta(p) ? `<div class="player-meta">${renderMeta(p)}</div>` : ''}
+                <div class="player-sub">${stateLabel(p.state)}${p.online_seconds != null ? ` - ${fmtOnline(p.online_seconds)}` : ''}</div>
             </div>
         </div>
     `).join('');

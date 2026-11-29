@@ -39,13 +39,70 @@ setTimeout(() => {
 const buildHeader = (activePath) => `
     <header class="app-header">
         <span class="app-title" data-link="/dashboard">imwn</span>
-        <nav class="header-nav">
+        <nav class="header-nav" id="header-nav">
             <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" data-link="/dashboard">Dashboard</button>
             <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" data-link="/database">Database</button>
             <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" data-link="/settings">Settings</button>
         </nav>
+        <button class="hamburger" id="hamburger" aria-label="Menu">
+            <span></span><span></span><span></span>
+        </button>
     </header>
+    <div class="mobile-menu" id="mobile-menu">
+        <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" data-link="/dashboard">Dashboard</button>
+        <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" data-link="/database">Database</button>
+        <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" data-link="/settings">Settings</button>
+    </div>
 `;
+
+const bindHamburger = () => {
+    const btn = document.getElementById('hamburger');
+    const menu = document.getElementById('mobile-menu');
+    if (!btn || !menu) return;
+    btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        menu.classList.toggle('open');
+        btn.classList.toggle('open');
+    });
+    document.addEventListener('click', () => {
+        menu.classList.remove('open');
+        btn.classList.remove('open');
+    }, { once: false, capture: false });
+    menu.querySelectorAll('[data-link]').forEach(el => {
+        el.addEventListener('click', () => {
+            menu.classList.remove('open');
+            btn.classList.remove('open');
+        });
+    });
+};
+
+const initResizableSidebar = () => {
+    const sidebar = document.querySelector('.sidebar');
+    const handle = document.getElementById('sidebar-resize');
+    if (!sidebar || !handle) return;
+    let dragging = false;
+    let startX = 0;
+    let startW = 0;
+    handle.addEventListener('mousedown', (e) => {
+        dragging = true;
+        startX = e.clientX;
+        startW = sidebar.getBoundingClientRect().width;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+    });
+    document.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        const delta = e.clientX - startX;
+        const newW = Math.min(520, Math.max(180, startW + delta));
+        sidebar.style.width = newW + 'px';
+    });
+    document.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+    });
+};
 
 const render = () => {
     const path = route();
@@ -63,6 +120,7 @@ const render = () => {
         returnPath = (path !== '/settings') ? path : '/dashboard';
         if (path !== '/settings') history.replaceState(null, '', '/settings');
         app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
+        bindHamburger();
         renderSettings(document.getElementById('page-content'), () => {
             startPoll();
             navigateTo(returnPath);
@@ -74,6 +132,7 @@ const render = () => {
         stopPoll();
         ws.disconnect();
         app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
+        bindHamburger();
         renderSettings(document.getElementById('page-content'), () => {
             startPoll();
             navigateTo(returnPath);
@@ -85,6 +144,7 @@ const render = () => {
         stopPoll();
         ws.disconnect();
         app.innerHTML = buildHeader('/database') + `<div class="page-body" id="page-content"></div>`;
+        bindHamburger();
         mountDatabase(document.getElementById('page-content'));
         return;
     }
@@ -95,18 +155,22 @@ const render = () => {
         stopPoll();
         ws.disconnect();
         app.innerHTML = buildHeader('/database') + `<div class="page-body" id="page-content"></div>`;
+        bindHamburger();
         mountProfile(document.getElementById('page-content'), uuid);
         return;
     }
 
     app.innerHTML = buildHeader('/dashboard') + `
         <div class="page-body dashboard-layout">
-            <div class="sidebar">
+            <div class="sidebar" id="sidebar">
                 <div class="sidebar-body" id="player-list"></div>
             </div>
-            <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column"></div>
+            <div id="sidebar-resize" class="sidebar-resize-handle"></div>
+            <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column;min-width:0;flex:1"></div>
         </div>
     `;
+    bindHamburger();
+    initResizableSidebar();
     mountList(document.getElementById('player-list'));
     mountActions(document.getElementById('right-panel'));
     ws.connect((players) => { setPlayers(players); dismissSplash(); });
