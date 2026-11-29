@@ -45,17 +45,23 @@ const preserveInputs = (fn) => {
 
 const toNames = (uuids, nameMap) => uuids.map(u => nameMap[u] || u).join(', ');
 
-const buildToast = (r, nameMap) => {
+const buildToast = (r, nameMap, action) => {
     if (!r) return { msg: 'Request failed', err: true };
     if (r.error) return { msg: r.error, err: true };
 
+    const labels = {
+        message:    { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
+        command:    { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
+        disconnect: { sent: 'Disconnected', menu: 'In menu', nc: 'Not connected' },
+    }[action] || { sent: 'Done', menu: 'In menu', nc: 'Not connected' };
+
     const parts = [];
-    if (r.sent?.length) parts.push(`Sent: ${toNames(r.sent, nameMap)}`);
-    if (r.in_menu?.length) parts.push(`In menu: ${toNames(r.in_menu, nameMap)}`);
-    if (r.not_connected?.length) parts.push(`Not connected: ${toNames(r.not_connected, nameMap)}`);
+    if (r.sent?.length) parts.push(`${labels.sent}: ${toNames(r.sent, nameMap)}`);
+    if (r.in_menu?.length) parts.push(`${labels.menu}: ${toNames(r.in_menu, nameMap)}`);
+    if (r.not_connected?.length) parts.push(`${labels.nc}: ${toNames(r.not_connected, nameMap)}`);
 
     const err = !r.sent?.length;
-    return { msg: parts.join('  |  ') || 'No players affected', err };
+    return { msg: parts.join(' | ') || 'No players affected', err };
 };
 
 const render = () => {
@@ -139,7 +145,7 @@ const bind = (uuids, nameMap) => {
         const msg = document.getElementById('ap-msg').value.trim();
         if (!msg) return;
         const r = await api.sendMessage(uuids, msg).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap);
+        const { msg: text, err } = buildToast(r, nameMap, 'message');
         toast(text, err);
         if (r && !r.error) document.getElementById('ap-msg').value = '';
     });
@@ -148,7 +154,7 @@ const bind = (uuids, nameMap) => {
         const cmd = document.getElementById('ap-cmd').value.trim();
         if (!cmd) return;
         const r = await api.sendCommand(uuids, cmd).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap);
+        const { msg: text, err } = buildToast(r, nameMap, 'command');
         toast(text, err);
         if (r && !r.error) document.getElementById('ap-cmd').value = '';
     });
@@ -167,15 +173,15 @@ const bind = (uuids, nameMap) => {
             else if (r?.sent?.length) sent.push(nameMap[uuid] || uuid);
         }
         const parts = [];
-        if (sent.length) parts.push(`Joined: ${sent.join(', ')}`);
+        if (sent.length) parts.push(`Joining: ${sent.join(', ')}`);
         if (failed.length) parts.push(`In game: ${failed.join(', ')}`);
-        toast(parts.join('  |  ') || 'No players', !sent.length);
+        toast(parts.join(' | ') || 'No players', !sent.length);
     });
 
     document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
         const reason = document.getElementById('ap-dc-reason').value.trim() || null;
         const r = await api.disconnect(uuids, reason).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap);
+        const { msg: text, err } = buildToast(r, nameMap, 'disconnect');
         toast(text, err);
     });
 };

@@ -4,7 +4,9 @@ import { renderSettings } from './views/settings.js';
 import { mount as mountList, refresh as refreshList, syncSelection } from './views/playerList.js';
 import { mount as mountActions, refresh as refreshActions } from './views/actionPanel.js';
 import { mount as mountDatabase } from './views/database.js';
+import { mount as mountProfile } from './views/playerProfile.js';
 import { listPlayers } from './api.js';
+import * as ws from './ws.js';
 
 const app = document.getElementById('app');
 let pollId = null;
@@ -32,21 +34,14 @@ const dismissSplash = () => {
 
 const buildHeader = (activePath) => `
     <header class="app-header">
-        <span class="app-title" id="hdr-home">imwn</span>
+        <span class="app-title" data-link="/dashboard">imwn</span>
         <nav class="header-nav">
-            <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" id="hdr-dashboard">Dashboard</button>
-            <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" id="hdr-db">Database</button>
-            <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" id="hdr-settings">Settings</button>
+            <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" data-link="/dashboard">Dashboard</button>
+            <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" data-link="/database">Database</button>
+            <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" data-link="/settings">Settings</button>
         </nav>
     </header>
 `;
-
-const bindHeader = (activePath) => {
-    document.getElementById('hdr-home')?.addEventListener('click', () => navigateTo('/dashboard'));
-    document.getElementById('hdr-dashboard')?.addEventListener('click', () => navigateTo('/dashboard'));
-    document.getElementById('hdr-settings')?.addEventListener('click', () => navigateTo('/settings'));
-    document.getElementById('hdr-db')?.addEventListener('click', () => navigateTo('/database'));
-};
 
 const render = () => {
     const path = route();
@@ -59,11 +54,11 @@ const render = () => {
 
     if (!isConfigured()) {
         stopPoll();
+        ws.disconnect();
         dismissSplash();
         returnPath = (path !== '/settings') ? path : '/dashboard';
         if (path !== '/settings') history.replaceState(null, '', '/settings');
         app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
-        bindHeader('/settings');
         renderSettings(document.getElementById('page-content'), () => {
             startPoll();
             navigateTo(returnPath);
@@ -73,8 +68,8 @@ const render = () => {
 
     if (path === '/settings') {
         stopPoll();
+        ws.disconnect();
         app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
-        bindHeader('/settings');
         renderSettings(document.getElementById('page-content'), () => {
             startPoll();
             navigateTo(returnPath);
@@ -83,9 +78,20 @@ const render = () => {
     }
 
     if (path === '/database') {
+        stopPoll();
+        ws.disconnect();
         app.innerHTML = buildHeader('/database') + `<div class="page-body" id="page-content"></div>`;
-        bindHeader('/database');
         mountDatabase(document.getElementById('page-content'));
+        return;
+    }
+
+    if (path.startsWith('/player/')) {
+        const uuid = path.slice('/player/'.length);
+        if (!uuid) { navigateTo('/database'); return; }
+        stopPoll();
+        ws.disconnect();
+        app.innerHTML = buildHeader('/database') + `<div class="page-body" id="page-content"></div>`;
+        mountProfile(document.getElementById('page-content'), uuid);
         return;
     }
 
@@ -97,9 +103,10 @@ const render = () => {
             <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column"></div>
         </div>
     `;
-    bindHeader('/dashboard');
     mountList(document.getElementById('player-list'));
     mountActions(document.getElementById('right-panel'));
+    ws.connect((players) => { setPlayers(players); dismissSplash(); });
+    startPoll();
 };
 
 const fetchPlayers = async () => {
@@ -120,6 +127,13 @@ const stopPoll = () => {
     clearInterval(pollId);
     pollId = null;
 };
+
+document.addEventListener('click', (e) => {
+    const el = e.target.closest('[data-link]');
+    if (!el) return;
+    e.preventDefault();
+    navigateTo(el.dataset.link);
+});
 
 window.addEventListener('popstate', render);
 
