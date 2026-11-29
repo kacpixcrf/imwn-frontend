@@ -1,5 +1,5 @@
 import { getSelected, getPlayers, clearSelected } from '../state.js';
-import { sendMessage, sendCommand, joinServer, disconnect } from '../api.js';
+import { sendMessage, sendCommand, joinServer, disconnect, showText, respawn, closeScreen, openUrl, dropItem, quitGame } from '../api.js';
 import { toast } from '../toast.js';
 
 const MC_CHAT_MAX = 256;
@@ -27,7 +27,7 @@ const preserveInputs = (fn) => {
     const focusedId = document.activeElement?.id || null;
     const focusedStart = document.activeElement?.selectionStart ?? null;
     const focusedEnd = document.activeElement?.selectionEnd ?? null;
-    _container.querySelectorAll('input').forEach(el => { if (el.id) saved[el.id] = el.value; });
+    _container.querySelectorAll('input, select').forEach(el => { if (el.id) saved[el.id] = el.value; });
     fn();
     Object.entries(saved).forEach(([id, val]) => {
         const el = document.getElementById(id);
@@ -49,9 +49,14 @@ const buildToast = (r, nameMap, action) => {
     if (r.error) return { msg: r.error, err: true };
 
     const labels = {
-        message: { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
-        command: { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
+        message:    { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
+        command:    { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
         disconnect: { sent: 'Disconnected', menu: 'In menu', nc: 'Not connected' },
+        text:       { sent: 'Sent', menu: 'In menu', nc: 'Not connected' },
+        respawn:    { sent: 'Respawned', menu: 'In menu', nc: 'Not connected' },
+        close:      { sent: 'Screen closed', menu: 'In menu', nc: 'Not connected' },
+        url:        { sent: 'URL opened', menu: 'In menu', nc: 'Not connected' },
+        drop:       { sent: 'Item dropped', menu: 'In menu', nc: 'Not connected' },
     }[action] || { sent: 'Done', menu: 'In menu', nc: 'Not connected' };
 
     const parts = [];
@@ -105,9 +110,43 @@ const render = () => {
                 </div>
             </div>
             <div class="section">
+                <div class="section-label">Text</div>
+                <div class="row">
+                    <select id="ap-text-type" style="flex:0 0 auto">
+                        <option value="title">Title</option>
+                        <option value="subtitle">Subtitle</option>
+                        <option value="actionbar">Action Bar</option>
+                    </select>
+                    <input id="ap-text" type="text" placeholder="Text" maxlength="256">
+                    <button class="btn btn-accent" id="ap-btn-text">Send</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Open URL</div>
+                <div class="row">
+                    <input id="ap-url" type="text" placeholder="https://...">
+                    <button class="btn btn-accent" id="ap-btn-url">Open</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Actions</div>
+                <div class="row">
+                    <button class="btn" id="ap-btn-respawn">Respawn</button>
+                    <button class="btn" id="ap-btn-close">Close GUI</button>
+                    <button class="btn" id="ap-btn-drop">Drop Item</button>
+                    <button class="btn" id="ap-btn-dropall">Drop Stack</button>
+                </div>
+            </div>
+            <div class="section">
                 <div class="section-label">Disconnect</div>
                 <div class="row">
                     <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Quit Game</div>
+                <div class="row">
+                    <button class="btn btn-danger" id="ap-btn-quit">Quit</button>
                 </div>
             </div>
         </div>
@@ -170,10 +209,57 @@ const bind = (uuids, nameMap) => {
         toast(parts.join(' | ') || 'No players', !sent.length);
     });
 
+    document.getElementById('ap-btn-text')?.addEventListener('click', async () => {
+        const textType = document.getElementById('ap-text-type').value;
+        const text = document.getElementById('ap-text').value.trim();
+        if (!text) return;
+        const r = await showText(uuids, textType, text, 10, 70, 20).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'text');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-url')?.addEventListener('click', async () => {
+        const url = document.getElementById('ap-url').value.trim();
+        if (!url) return;
+        const r = await openUrl(uuids, url).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'url');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-respawn')?.addEventListener('click', async () => {
+        const r = await respawn(uuids).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'respawn');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-close')?.addEventListener('click', async () => {
+        const r = await closeScreen(uuids).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'close');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-drop')?.addEventListener('click', async () => {
+        const r = await dropItem(uuids, false).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'drop');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-dropall')?.addEventListener('click', async () => {
+        const r = await dropItem(uuids, true).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'drop');
+        toast(msg, err);
+    });
+
     document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
         const r = await disconnect(uuids).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap, 'disconnect');
-        toast(text, err);
+        const { msg, err } = buildToast(r, nameMap, 'disconnect');
+        toast(msg, err);
+    });
+
+    document.getElementById('ap-btn-quit')?.addEventListener('click', async () => {
+        const r = await quitGame(uuids).catch(() => null);
+        const { msg, err } = buildToast(r, nameMap, 'disconnect');
+        toast(msg, err);
     });
 };
 
