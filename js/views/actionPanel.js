@@ -310,7 +310,7 @@ const fetchChat = async (uuid) => {
     if (!el) { stopChatPoll(); return; }
     try {
         const { key, url: base } = getConfig();
-        const res = await fetch(`${base}/api/players/${uuid}/chat?limit=${CHAT_LIMIT}`, { headers: { 'x-api-key': key } });
+        const res = await fetch(`${base}/api/players/${uuid}/chat?limit=${CHAT_LIMIT}`, { headers: { 'Authorization': `Bearer ${key}` } });
         if (!res.ok) throw new Error();
         const data = await res.json();
         const entries = Array.isArray(data) ? data : (data.entries ?? []);
