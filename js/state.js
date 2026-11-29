@@ -5,7 +5,7 @@ let _loading = true;
 
 const _listeners = { players: [], selection: [], view: [] };
 
-const emit = (type) => _listeners[type].forEach(fn => fn());
+const emit = (type) => _listeners[type]?.forEach(fn => fn());
 
 export const on = (type, fn) => _listeners[type].push(fn);
 

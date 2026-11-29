@@ -27,3 +27,6 @@ export const joinServer = (uuid, ip, port) =>
 
 export const disconnect = (uuids, reason) =>
     post('/api/control/disconnect', { target_uuids: uuids, ...(reason ? { reason } : {}) });
+
+export const dbPlayers = () => get('/api/db/players');
+export const dbChat = (limit = 200) => get(`/api/db/chat?limit=${limit}`);

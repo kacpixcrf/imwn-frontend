@@ -3,6 +3,7 @@ import { on, getView, setView, setPlayers } from './state.js';
 import { renderSettings } from './views/settings.js';
 import { mount as mountList, refresh as refreshList, syncSelection } from './views/playerList.js';
 import { mount as mountActions, refresh as refreshActions } from './views/actionPanel.js';
+import { mount as mountDatabase } from './views/database.js';
 import { listPlayers } from './api.js';
 
 const app = document.getElementById('app');
@@ -21,12 +22,15 @@ const dismissSplash = () => {
     }, 400);
 };
 
-const buildLayout = () => `
+const buildLayout = (activeView) => `
     <div class="layout">
         <div class="sidebar">
             <div class="sidebar-header">
                 <span class="sidebar-title">imwn</span>
-                <button class="btn-ghost" id="hdr-settings">Settings</button>
+                <div class="header-actions">
+                    <button class="btn-ghost ${activeView === 'database' ? 'active' : ''}" id="hdr-db">Database</button>
+                    <button class="btn-ghost" id="hdr-settings">Settings</button>
+                </div>
             </div>
             <div class="sidebar-body" id="player-list"></div>
         </div>
@@ -35,10 +39,19 @@ const buildLayout = () => `
 `;
 
 const renderMain = () => {
-    app.innerHTML = buildLayout();
+    app.innerHTML = buildLayout('main');
     document.getElementById('hdr-settings')?.addEventListener('click', () => setView('settings'));
+    document.getElementById('hdr-db')?.addEventListener('click', () => setView('database'));
     mountList(document.getElementById('player-list'));
     mountActions(document.getElementById('right-panel'));
+};
+
+const renderDatabase = () => {
+    app.innerHTML = buildLayout('database');
+    document.getElementById('hdr-settings')?.addEventListener('click', () => setView('settings'));
+    document.getElementById('hdr-db')?.addEventListener('click', () => setView('main'));
+    mountList(document.getElementById('player-list'));
+    mountDatabase(document.getElementById('right-panel'));
 };
 
 const render = () => {
@@ -54,6 +67,11 @@ const render = () => {
     if (view === 'settings') {
         stopPoll();
         renderSettings(app, () => { setView('main'); startPoll(); render(); });
+        return;
+    }
+
+    if (view === 'database') {
+        renderDatabase();
         return;
     }
 
