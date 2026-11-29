@@ -42,30 +42,12 @@ const preserveInputs = (fn) => {
     }
 };
 
-const toNames = (uuids, nameMap) => uuids.map(u => nameMap[u] || u).join(', ');
-
-const buildToast = (r, nameMap, action) => {
-    if (!r) return { msg: 'Request failed', err: true };
-    if (r.error) return { msg: r.error, err: true };
-
-    const labels = {
-        message:    { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
-        command:    { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
-        disconnect: { sent: 'Disconnected', menu: 'In menu', nc: 'Not connected' },
-        text:       { sent: 'Sent', menu: 'In menu', nc: 'Not connected' },
-        respawn:    { sent: 'Respawned', menu: 'In menu', nc: 'Not connected' },
-        close:      { sent: 'Screen closed', menu: 'In menu', nc: 'Not connected' },
-        url:        { sent: 'URL opened', menu: 'In menu', nc: 'Not connected' },
-        drop:       { sent: 'Item dropped', menu: 'In menu', nc: 'Not connected' },
-    }[action] || { sent: 'Done', menu: 'In menu', nc: 'Not connected' };
-
-    const parts = [];
-    if (r.sent?.length) parts.push(`${labels.sent}: ${toNames(r.sent, nameMap)}`);
-    if (r.in_menu?.length) parts.push(`${labels.menu}: ${toNames(r.in_menu, nameMap)}`);
-    if (r.not_connected?.length) parts.push(`${labels.nc}: ${toNames(r.not_connected, nameMap)}`);
-
-    const err = !r.sent?.length;
-    return { msg: parts.join(' | ') || 'No players affected', err };
+const ok = (action) => toast(action, false);
+const fail = (r) => toast(r?.error || 'Request failed', true);
+const handle = (r, action) => {
+    if (!r || r.error) { fail(r); return; }
+    if (!r.sent?.length && !r.not_connected?.length) { fail(r); return; }
+    ok(action);
 };
 
 const render = () => {
@@ -79,7 +61,8 @@ const render = () => {
         return;
     }
 
-    const nameMap = Object.fromEntries(selPlayers.map(p => [p.uuid, p.name]));
+    const hasInGame = selPlayers.some(p => p.state !== 'menu');
+    const hasInMenu = selPlayers.some(p => p.state === 'menu');
 
     _container.innerHTML = `
         <div class="selected-bar">
@@ -87,6 +70,7 @@ const render = () => {
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
         <div class="main-panel">
+            ${hasInGame ? `
             <div class="section">
                 <div class="section-label">Message</div>
                 <div class="row">
@@ -102,17 +86,9 @@ const render = () => {
                 </div>
             </div>
             <div class="section">
-                <div class="section-label">Join Server</div>
-                <div class="row">
-                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2">
-                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:1;min-width:0">
-                    <button class="btn btn-accent" id="ap-btn-join">Join</button>
-                </div>
-            </div>
-            <div class="section">
                 <div class="section-label">Text</div>
                 <div class="row">
-                    <select id="ap-text-type" style="flex:0 0 auto">
+                    <select id="ap-text-type">
                         <option value="title">Title</option>
                         <option value="subtitle">Subtitle</option>
                         <option value="actionbar">Action Bar</option>
@@ -121,6 +97,17 @@ const render = () => {
                     <button class="btn btn-accent" id="ap-btn-text">Send</button>
                 </div>
             </div>
+            ` : ''}
+            ${hasInMenu ? `
+            <div class="section">
+                <div class="section-label">Join Server</div>
+                <div class="row">
+                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2">
+                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:0 0 70px;min-width:0">
+                    <button class="btn btn-accent" id="ap-btn-join">Join</button>
+                </div>
+            </div>
+            ` : ''}
             <div class="section">
                 <div class="section-label">Open URL</div>
                 <div class="row">
@@ -128,6 +115,7 @@ const render = () => {
                     <button class="btn btn-accent" id="ap-btn-url">Open</button>
                 </div>
             </div>
+            ${hasInGame ? `
             <div class="section">
                 <div class="section-label">Actions</div>
                 <div class="row">
@@ -143,6 +131,7 @@ const render = () => {
                     <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
                 </div>
             </div>
+            ` : ''}
             <div class="section">
                 <div class="section-label">Quit Game</div>
                 <div class="row">
@@ -152,10 +141,10 @@ const render = () => {
         </div>
     `;
 
-    bind(uuids, nameMap);
+    bind(uuids);
 };
 
-const bind = (uuids, nameMap) => {
+const bind = (uuids) => {
     document.getElementById('ap-clear')?.addEventListener('click', clearSelected);
 
     const ipEl = document.getElementById('ap-ip');
@@ -176,8 +165,7 @@ const bind = (uuids, nameMap) => {
         const msg = document.getElementById('ap-msg').value.trim();
         if (!msg) return;
         const r = await sendMessage(uuids, msg).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap, 'message');
-        toast(text, err);
+        handle(r, 'Message sent');
         if (r && !r.error) document.getElementById('ap-msg').value = '';
     });
 
@@ -185,8 +173,7 @@ const bind = (uuids, nameMap) => {
         const cmd = document.getElementById('ap-cmd').value.trim();
         if (!cmd) return;
         const r = await sendCommand(uuids, cmd).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap, 'command');
-        toast(text, err);
+        handle(r, 'Command sent');
         if (r && !r.error) document.getElementById('ap-cmd').value = '';
     });
 
@@ -196,17 +183,13 @@ const bind = (uuids, nameMap) => {
         const port = Number(portRaw);
         if (!ip || !isValidIp(ip)) { toast('Invalid IP', true); return; }
         if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }
-        const sent = [];
-        const failed = [];
+        let anyOk = false;
         for (const uuid of uuids) {
             const r = await joinServer(uuid, ip, port).catch(() => null);
-            if (r?.error === 'player_not_in_menu') failed.push(nameMap[uuid] || uuid);
-            else if (r?.sent?.length) sent.push(nameMap[uuid] || uuid);
+            if (r?.sent?.length) anyOk = true;
+            else if (r?.error) { toast(r.error, true); return; }
         }
-        const parts = [];
-        if (sent.length) parts.push(`Joining: ${sent.join(', ')}`);
-        if (failed.length) parts.push(`In game: ${failed.join(', ')}`);
-        toast(parts.join(' | ') || 'No players', !sent.length);
+        anyOk ? toast('Joining', false) : toast('Not connected', true);
     });
 
     document.getElementById('ap-btn-text')?.addEventListener('click', async () => {
@@ -214,52 +197,44 @@ const bind = (uuids, nameMap) => {
         const text = document.getElementById('ap-text').value.trim();
         if (!text) return;
         const r = await showText(uuids, textType, text, 10, 70, 20).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'text');
-        toast(msg, err);
+        handle(r, 'Sent');
     });
 
     document.getElementById('ap-btn-url')?.addEventListener('click', async () => {
         const url = document.getElementById('ap-url').value.trim();
         if (!url) return;
         const r = await openUrl(uuids, url).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'url');
-        toast(msg, err);
+        handle(r, 'URL opened');
     });
 
     document.getElementById('ap-btn-respawn')?.addEventListener('click', async () => {
         const r = await respawn(uuids).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'respawn');
-        toast(msg, err);
+        handle(r, 'Respawned');
     });
 
     document.getElementById('ap-btn-close')?.addEventListener('click', async () => {
         const r = await closeScreen(uuids).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'close');
-        toast(msg, err);
+        handle(r, 'Screen closed');
     });
 
     document.getElementById('ap-btn-drop')?.addEventListener('click', async () => {
         const r = await dropItem(uuids, false).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'drop');
-        toast(msg, err);
+        handle(r, 'Item dropped');
     });
 
     document.getElementById('ap-btn-dropall')?.addEventListener('click', async () => {
         const r = await dropItem(uuids, true).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'drop');
-        toast(msg, err);
+        handle(r, 'Stack dropped');
     });
 
     document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
         const r = await disconnect(uuids).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'disconnect');
-        toast(msg, err);
+        handle(r, 'Disconnected');
     });
 
     document.getElementById('ap-btn-quit')?.addEventListener('click', async () => {
         const r = await quitGame(uuids).catch(() => null);
-        const { msg, err } = buildToast(r, nameMap, 'disconnect');
-        toast(msg, err);
+        handle(r, 'Quit sent');
     });
 };
 

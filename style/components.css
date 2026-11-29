@@ -184,8 +184,21 @@
 
 .row input {
     flex: 1;
+    min-width: 0;
     padding: 7px 10px;
     font-size: 13px;
+}
+
+.row select {
+    flex: 0 0 100px;
+    padding: 7px 8px;
+    font-size: 13px;
+    text-align: center;
+    background: var(--surface-2);
+    color: var(--text);
+    border: none;
+    outline: none;
+    cursor: pointer;
 }
 
 .field {
