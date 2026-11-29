@@ -43,6 +43,21 @@ const preserveInputs = (fn) => {
     }
 };
 
+const toNames = (uuids, nameMap) => uuids.map(u => nameMap[u] || u).join(', ');
+
+const buildToast = (r, nameMap) => {
+    if (!r) return { msg: 'Request failed', err: true };
+    if (r.error) return { msg: r.error, err: true };
+
+    const parts = [];
+    if (r.sent?.length) parts.push(`Sent: ${toNames(r.sent, nameMap)}`);
+    if (r.in_menu?.length) parts.push(`In menu: ${toNames(r.in_menu, nameMap)}`);
+    if (r.not_connected?.length) parts.push(`Not connected: ${toNames(r.not_connected, nameMap)}`);
+
+    const err = !r.sent?.length;
+    return { msg: parts.join('  |  ') || 'No players affected', err };
+};
+
 const render = () => {
     const sel = getSelected();
     const players = getPlayers();
@@ -55,33 +70,40 @@ const render = () => {
         return;
     }
 
+    const nameMap = Object.fromEntries(selPlayers.map(p => [p.uuid, p.name]));
+    const allInMenu = selPlayers.length > 0 && selPlayers.every(p => p.state === 'menu');
+    const allInGame = selPlayers.length > 0 && selPlayers.every(p => p.state !== 'menu');
+
     _container.innerHTML = `
         <div class="selected-bar">
-            ${selPlayers.map(p => `<span class="tag">${esc(p.name)}</span>`).join('')}
+            ${selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('')}
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
         <div class="main-panel">
             <div class="section">
                 <div class="section-label">Message</div>
                 <div class="row">
-                    <input id="ap-msg" type="text" placeholder="Message text" maxlength="${MC_CHAT_MAX}">
-                    <button class="btn btn-accent" id="ap-btn-msg">Send</button>
+                    <input id="ap-msg" type="text" placeholder="Message text" maxlength="${MC_CHAT_MAX}" ${allInMenu ? 'disabled' : ''}>
+                    <button class="btn btn-accent" id="ap-btn-msg" ${allInMenu ? 'disabled' : ''}>Send</button>
                 </div>
+                ${allInMenu ? '<div class="field-hint">All selected players are in menu</div>' : ''}
             </div>
             <div class="section">
                 <div class="section-label">Command</div>
                 <div class="row">
-                    <input id="ap-cmd" type="text" placeholder="No leading slash" maxlength="${MC_COMMAND_MAX}">
-                    <button class="btn btn-accent" id="ap-btn-cmd">Run</button>
+                    <input id="ap-cmd" type="text" placeholder="No leading slash" maxlength="${MC_COMMAND_MAX}" ${allInMenu ? 'disabled' : ''}>
+                    <button class="btn btn-accent" id="ap-btn-cmd" ${allInMenu ? 'disabled' : ''}>Run</button>
                 </div>
+                ${allInMenu ? '<div class="field-hint">All selected players are in menu</div>' : ''}
             </div>
             <div class="section">
                 <div class="section-label">Join Server</div>
                 <div class="row">
-                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2">
-                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:1;min-width:0">
-                    <button class="btn btn-accent" id="ap-btn-join">Join</button>
+                    <input id="ap-ip" type="text" placeholder="IP or hostname" maxlength="${MC_IP_MAX}" style="flex:2" ${allInGame ? 'disabled' : ''}>
+                    <input id="ap-port" type="text" inputmode="numeric" placeholder="25565" maxlength="5" style="flex:1;min-width:0" ${allInGame ? 'disabled' : ''}>
+                    <button class="btn btn-accent" id="ap-btn-join" ${allInGame ? 'disabled' : ''}>Join</button>
                 </div>
+                ${allInGame ? '<div class="field-hint">No selected players are in menu</div>' : ''}
             </div>
             <div class="section">
                 <div class="section-label">Disconnect</div>
@@ -93,19 +115,18 @@ const render = () => {
         </div>
     `;
 
-    bind(uuids);
+    bind(uuids, nameMap);
 };
 
-const bind = (uuids) => {
+const bind = (uuids, nameMap) => {
     document.getElementById('ap-clear')?.addEventListener('click', clearSelected);
 
     const ipEl = document.getElementById('ap-ip');
     const portEl = document.getElementById('ap-port');
 
     ipEl?.addEventListener('input', () => {
-        const val = ipEl.value;
-        if (!IP_PATTERN.test(val)) ipEl.value = val.replace(/[^a-zA-Z0-9.\-:]/g, '');
-        ipEl.classList.toggle('input-invalid', val.length > 0 && !isValidIp(ipEl.value));
+        if (!IP_PATTERN.test(ipEl.value)) ipEl.value = ipEl.value.replace(/[^a-zA-Z0-9.\-:]/g, '');
+        ipEl.classList.toggle('input-invalid', ipEl.value.length > 0 && !isValidIp(ipEl.value));
     });
 
     portEl?.addEventListener('input', () => {
@@ -118,16 +139,18 @@ const bind = (uuids) => {
         const msg = document.getElementById('ap-msg').value.trim();
         if (!msg) return;
         const r = await api.sendMessage(uuids, msg).catch(() => null);
-        toast(r ? `Sent to ${r.sent?.length ?? 0}` : 'Error', !r);
-        if (r) document.getElementById('ap-msg').value = '';
+        const { msg: text, err } = buildToast(r, nameMap);
+        toast(text, err);
+        if (r && !r.error) document.getElementById('ap-msg').value = '';
     });
 
     document.getElementById('ap-btn-cmd')?.addEventListener('click', async () => {
         const cmd = document.getElementById('ap-cmd').value.trim();
         if (!cmd) return;
         const r = await api.sendCommand(uuids, cmd).catch(() => null);
-        toast(r ? `Sent to ${r.sent?.length ?? 0}` : 'Error', !r);
-        if (r) document.getElementById('ap-cmd').value = '';
+        const { msg: text, err } = buildToast(r, nameMap);
+        toast(text, err);
+        if (r && !r.error) document.getElementById('ap-cmd').value = '';
     });
 
     document.getElementById('ap-btn-join')?.addEventListener('click', async () => {
@@ -136,24 +159,27 @@ const bind = (uuids) => {
         const port = Number(portRaw);
         if (!ip || !isValidIp(ip)) { toast('Invalid IP', true); return; }
         if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }
-        let sent = 0;
+        let sent = [];
+        let failed = [];
         for (const uuid of uuids) {
             const r = await api.joinServer(uuid, ip, port).catch(() => null);
-            if (r?.sent?.length) sent++;
+            if (r?.error === 'player_not_in_menu') failed.push(nameMap[uuid] || uuid);
+            else if (r?.sent?.length) sent.push(nameMap[uuid] || uuid);
         }
-        toast(`Join sent to ${sent}`);
+        const parts = [];
+        if (sent.length) parts.push(`Joined: ${sent.join(', ')}`);
+        if (failed.length) parts.push(`In game: ${failed.join(', ')}`);
+        toast(parts.join('  |  ') || 'No players', !sent.length);
     });
 
     document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
         const reason = document.getElementById('ap-dc-reason').value.trim() || null;
         const r = await api.disconnect(uuids, reason).catch(() => null);
-        toast(r ? `Disconnected ${r.sent?.length ?? 0}` : 'Error', !r);
+        const { msg: text, err } = buildToast(r, nameMap);
+        toast(text, err);
     });
 };
 
-const isValidIp = (val) => {
-    if (!val || val.length === 0 || val.length > MC_IP_MAX) return false;
-    return IP_PATTERN.test(val) && val.length > 0;
-};
+const isValidIp = (val) => val.length > 0 && val.length <= MC_IP_MAX && IP_PATTERN.test(val);
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
