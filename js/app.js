@@ -61,7 +61,16 @@ const render = () => {
     if (!isConfigured()) {
         stopPoll();
         dismissSplash();
-        navigateTo('/settings');
+        if (path !== '/settings') {
+            history.replaceState(null, '', '/settings');
+        }
+        app.innerHTML = buildLayout('/settings');
+        bindHeader('/settings');
+        mountList(document.getElementById('player-list'));
+        renderSettings(document.getElementById('right-panel'), () => {
+            startPoll();
+            navigateTo('/');
+        });
         return;
     }
 
