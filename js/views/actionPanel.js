@@ -334,6 +334,7 @@ const bind = (uuids) => {
 
     document.getElementById('ap-move-mode')?.addEventListener('click', () => {
         stopAllMove();
+        _container.querySelectorAll('.move-btn').forEach(b => b.classList.remove('move-active'));
         _moveMode = _moveMode === 'single' ? 'toggle' : 'single';
         const btn = document.getElementById('ap-move-mode');
         if (btn) btn.textContent = _moveMode === 'single' ? 'Single' : 'Toggle';
