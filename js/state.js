@@ -1,9 +1,8 @@
 let _players = [];
 let _selected = new Set();
-let _view = 'main';
 let _loading = true;
 
-const _listeners = { players: [], selection: [], view: [] };
+const _listeners = { players: [], selection: [] };
 
 const emit = (type) => _listeners[type]?.forEach(fn => fn());
 
@@ -29,6 +28,3 @@ export const toggleSelect = (uuid) => {
     emit('selection');
 };
 export const clearSelected = () => { _selected.clear(); emit('selection'); };
-
-export const getView = () => _view;
-export const setView = (v) => { _view = v; emit('view'); };

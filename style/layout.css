@@ -159,14 +159,6 @@
     color: var(--text);
 }
 
-.settings-wrap {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    height: 100vh;
-    background: var(--bg);
-}
-
 .settings-box {
     width: 380px;
 }

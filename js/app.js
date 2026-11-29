@@ -1,5 +1,5 @@
 import { isConfigured } from './config.js';
-import { on, getView, setView, setPlayers } from './state.js';
+import { on, setPlayers } from './state.js';
 import { renderSettings } from './views/settings.js';
 import { mount as mountList, refresh as refreshList, syncSelection } from './views/playerList.js';
 import { mount as mountActions, refresh as refreshActions } from './views/actionPanel.js';
@@ -9,6 +9,13 @@ import { listPlayers } from './api.js';
 const app = document.getElementById('app');
 let pollId = null;
 let splashDone = false;
+
+const route = () => window.location.pathname;
+
+export const navigateTo = (path) => {
+    history.pushState(null, '', path);
+    render();
+};
 
 const dismissSplash = () => {
     if (splashDone) return;
@@ -22,14 +29,14 @@ const dismissSplash = () => {
     }, 400);
 };
 
-const buildLayout = (activeView) => `
+const buildLayout = (activePath) => `
     <div class="layout">
         <div class="sidebar">
             <div class="sidebar-header">
-                <span class="sidebar-title">imwn</span>
+                <span class="sidebar-title" style="cursor:pointer" id="hdr-home">imwn</span>
                 <div class="header-actions">
-                    <button class="btn-ghost ${activeView === 'database' ? 'active' : ''}" id="hdr-db">Database</button>
-                    <button class="btn-ghost" id="hdr-settings">Settings</button>
+                    <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" id="hdr-db">Database</button>
+                    <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" id="hdr-settings">Settings</button>
                 </div>
             </div>
             <div class="sidebar-body" id="player-list"></div>
@@ -38,44 +45,50 @@ const buildLayout = (activeView) => `
     </div>
 `;
 
-const renderMain = () => {
-    app.innerHTML = buildLayout('main');
-    document.getElementById('hdr-settings')?.addEventListener('click', () => setView('settings'));
-    document.getElementById('hdr-db')?.addEventListener('click', () => setView('database'));
-    mountList(document.getElementById('player-list'));
-    mountActions(document.getElementById('right-panel'));
-};
-
-const renderDatabase = () => {
-    app.innerHTML = buildLayout('database');
-    document.getElementById('hdr-settings')?.addEventListener('click', () => setView('settings'));
-    document.getElementById('hdr-db')?.addEventListener('click', () => setView('main'));
-    mountList(document.getElementById('player-list'));
-    mountDatabase(document.getElementById('right-panel'));
+const bindHeader = (activePath) => {
+    document.getElementById('hdr-home')?.addEventListener('click', () => navigateTo('/'));
+    document.getElementById('hdr-settings')?.addEventListener('click', () =>
+        navigateTo(activePath === '/settings' ? '/' : '/settings')
+    );
+    document.getElementById('hdr-db')?.addEventListener('click', () =>
+        navigateTo(activePath === '/database' ? '/' : '/database')
+    );
 };
 
 const render = () => {
+    const path = route();
+
     if (!isConfigured()) {
         stopPoll();
         dismissSplash();
-        renderSettings(app, () => { startPoll(); render(); });
+        navigateTo('/settings');
         return;
     }
 
-    const view = getView();
-
-    if (view === 'settings') {
+    if (path === '/settings') {
         stopPoll();
-        renderSettings(app, () => { setView('main'); startPoll(); render(); });
+        app.innerHTML = buildLayout('/settings');
+        bindHeader('/settings');
+        mountList(document.getElementById('player-list'));
+        renderSettings(document.getElementById('right-panel'), () => {
+            startPoll();
+            navigateTo('/');
+        });
         return;
     }
 
-    if (view === 'database') {
-        renderDatabase();
+    if (path === '/database') {
+        app.innerHTML = buildLayout('/database');
+        bindHeader('/database');
+        mountList(document.getElementById('player-list'));
+        mountDatabase(document.getElementById('right-panel'));
         return;
     }
 
-    renderMain();
+    app.innerHTML = buildLayout('/');
+    bindHeader('/');
+    mountList(document.getElementById('player-list'));
+    mountActions(document.getElementById('right-panel'));
 };
 
 const fetchPlayers = async () => {
@@ -97,7 +110,8 @@ const stopPoll = () => {
     pollId = null;
 };
 
-on('view', render);
+window.addEventListener('popstate', render);
+
 on('players', () => { refreshList(); });
 on('selection', () => { syncSelection(); refreshActions(); });
 

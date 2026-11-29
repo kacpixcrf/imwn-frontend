@@ -3,9 +3,9 @@ import { getConfig, setConfig } from '../config.js';
 export const renderSettings = (container, onSave) => {
     const { url, key } = getConfig();
     container.innerHTML = `
-        <div class="settings-wrap">
+        <div class="main-panel" style="display:flex;align-items:center;justify-content:center;height:100%">
             <div class="settings-box">
-                <h1>imwn</h1>
+                <h1>Settings</h1>
                 <form id="sf">
                     <div class="field">
                         <label>Backend URL</label>
