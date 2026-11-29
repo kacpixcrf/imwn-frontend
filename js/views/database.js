@@ -2,29 +2,38 @@ import * as api from '../api.js';
 import { toast } from '../toast.js';
 
 const DB_CHAT_LIMIT = 500;
+const PAGE_SIZE = 25;
 
 let _container = null;
+let _players = null;
 let _chat = null;
+
+let _pSort = { col: 'name', asc: true };
+let _cSort = { col: 'sent_at', asc: false };
+let _pPage = 0;
+let _cPage = 0;
+let _pQuery = '';
+let _cQuery = '';
 
 export const mount = async (container) => {
     _container = container;
+    _pPage = 0;
+    _cPage = 0;
+    _pQuery = '';
+    _cQuery = '';
     _container.innerHTML = renderLoading();
     const [players, chat] = await Promise.all([
         api.dbPlayers().catch(() => null),
         api.dbChat(DB_CHAT_LIMIT).catch(() => null),
     ]);
+    _players = players;
     _chat = chat;
-    _container.innerHTML = renderPage(players, chat);
-    document.getElementById('btn-export-csv')?.addEventListener('click', () => exportCsv(_chat));
-    document.getElementById('btn-clear-db')?.addEventListener('click', async () => {
-        const r = await api.dbClear().catch(() => null);
-        if (r?.cleared) {
-            toast('Database cleared', false);
-            await mount(_container);
-        } else {
-            toast('Clear failed', true);
-        }
-    });
+    renderAll();
+};
+
+const renderAll = () => {
+    _container.innerHTML = renderPage();
+    bindEvents();
 };
 
 const renderLoading = () => `
@@ -38,16 +47,18 @@ const renderLoading = () => `
     </div>
 `;
 
-const renderPage = (players, chat) => `
+const renderPage = () => `
     <div class="db-wrap">
         <div class="db-content">
-            <div class="db-section-title">Players <span class="db-count">${players?.length ?? 0}</span></div>
-            ${renderPlayers(players)}
+            <div class="db-section-title">Players <span class="db-count">${_players?.length ?? 0}</span></div>
+            <input class="db-search" id="db-p-search" type="text" placeholder="Search by name or UUID" value="${esc(_pQuery)}">
+            ${renderPlayers()}
             <div class="db-section-title" style="margin-top:40px">
-                Chat History <span class="db-count">${chat?.length ?? 0}</span>
-                ${chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
+                Chat History <span class="db-count">${_chat?.length ?? 0}</span>
+                ${_chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
             </div>
-            ${renderChat(chat)}
+            <input class="db-search" id="db-c-search" type="text" placeholder="Search by player or message" value="${esc(_cQuery)}">
+            ${renderChat()}
             <div style="margin-top:40px">
                 <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
             </div>
@@ -55,21 +66,82 @@ const renderPage = (players, chat) => `
     </div>
 `;
 
-const renderPlayers = (players) => {
-    if (!players?.length) return '<div class="empty-state">No records</div>';
+const filteredPlayers = () => {
+    let rows = _players ?? [];
+    if (_pQuery) {
+        const q = _pQuery.toLowerCase();
+        rows = rows.filter(p =>
+            p.name?.toLowerCase().includes(q) ||
+            p.uuid?.toLowerCase().includes(q)
+        );
+    }
+    rows = [...rows].sort((a, b) => {
+        const av = (a[_pSort.col] ?? '').toString().toLowerCase();
+        const bv = (b[_pSort.col] ?? '').toString().toLowerCase();
+        return _pSort.asc ? av.localeCompare(bv) : bv.localeCompare(av);
+    });
+    return rows;
+};
+
+const filteredChat = () => {
+    let rows = _chat ?? [];
+    if (_cQuery) {
+        const q = _cQuery.toLowerCase();
+        rows = rows.filter(c =>
+            c.player_name?.toLowerCase().includes(q) ||
+            c.player_uuid?.toLowerCase().includes(q) ||
+            c.content?.toLowerCase().includes(q)
+        );
+    }
+    rows = [...rows].sort((a, b) => {
+        const av = (a[_cSort.col] ?? '').toString().toLowerCase();
+        const bv = (b[_cSort.col] ?? '').toString().toLowerCase();
+        return _cSort.asc ? av.localeCompare(bv) : bv.localeCompare(av);
+    });
+    return rows;
+};
+
+const sortArrow = (col, sort) => {
+    if (sort.col !== col) return '<span class="sort-arrow sort-none">⇅</span>';
+    return sort.asc
+        ? '<span class="sort-arrow sort-asc">↑</span>'
+        : '<span class="sort-arrow sort-desc">↓</span>';
+};
+
+const paginationBar = (total, page, prefix) => {
+    const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (pages <= 1) return '';
+    return `
+        <div class="db-pagination">
+            <button class="btn btn-sm" id="${prefix}-prev" ${page === 0 ? 'disabled' : ''}>Prev</button>
+            <span class="db-page-info">${page + 1} / ${pages}</span>
+            <button class="btn btn-sm" id="${prefix}-next" ${page >= pages - 1 ? 'disabled' : ''}>Next</button>
+        </div>
+    `;
+};
+
+const renderPlayers = () => {
+    if (!_players?.length && !_pQuery) return '<div class="empty-state">No records</div>';
+    const rows = filteredPlayers();
+    if (!rows.length) return '<div class="empty-state">No results</div>';
+    const start = _pPage * PAGE_SIZE;
+    const page = rows.slice(start, start + PAGE_SIZE);
+    const pCols = [
+        { key: 'name', label: 'Name' },
+        { key: 'uuid', label: 'UUID' },
+        { key: 'last_seen', label: 'Last Seen' },
+        { key: 'last_server_ip', label: 'Last Server' },
+    ];
     return `
         <div class="db-table-wrap">
             <table class="db-table">
                 <thead>
                     <tr>
-                        <th>Name</th>
-                        <th>UUID</th>
-                        <th>Last Seen</th>
-                        <th>Last Server</th>
+                        ${pCols.map(c => `<th class="sortable" data-ptable="${c.key}">${c.label} ${sortArrow(c.key, _pSort)}</th>`).join('')}
                     </tr>
                 </thead>
                 <tbody>
-                    ${players.map(p => `
+                    ${page.map(p => `
                     <tr>
                         <td class="strong"><a href="/player/${esc(p.uuid)}" data-link="/player/${esc(p.uuid)}">${esc(p.name)}</a></td>
                         <td class="mono dim">${esc(p.uuid)}</td>
@@ -80,24 +152,32 @@ const renderPlayers = (players) => {
                 </tbody>
             </table>
         </div>
+        ${paginationBar(rows.length, _pPage, 'pp')}
     `;
 };
 
-const renderChat = (chat) => {
-    if (!chat?.length) return '<div class="empty-state">No records</div>';
+const renderChat = () => {
+    if (!_chat?.length && !_cQuery) return '<div class="empty-state">No records</div>';
+    const rows = filteredChat();
+    if (!rows.length) return '<div class="empty-state">No results</div>';
+    const start = _cPage * PAGE_SIZE;
+    const page = rows.slice(start, start + PAGE_SIZE);
+    const cCols = [
+        { key: 'sent_at', label: 'Time' },
+        { key: 'player_name', label: 'Player' },
+        { key: 'kind', label: 'Type' },
+        { key: 'content', label: 'Content' },
+    ];
     return `
         <div class="db-table-wrap">
             <table class="db-table">
                 <thead>
                     <tr>
-                        <th>Time</th>
-                        <th>Player</th>
-                        <th>Type</th>
-                        <th>Content</th>
+                        ${cCols.map(c => `<th class="sortable" data-ctable="${c.key}">${c.label} ${sortArrow(c.key, _cSort)}</th>`).join('')}
                     </tr>
                 </thead>
                 <tbody>
-                    ${chat.map(c => `
+                    ${page.map(c => `
                     <tr>
                         <td class="mono dim">${fmtDate(c.sent_at)}</td>
                         <td class="strong"><a href="/player/${esc(c.player_uuid)}" data-link="/player/${esc(c.player_uuid)}">${esc(c.player_name ?? c.player_uuid)}</a></td>
@@ -108,7 +188,81 @@ const renderChat = (chat) => {
                 </tbody>
             </table>
         </div>
+        ${paginationBar(rows.length, _cPage, 'cp')}
     `;
+};
+
+const bindEvents = () => {
+    document.getElementById('btn-export-csv')?.addEventListener('click', () => exportCsv(_chat));
+    document.getElementById('btn-clear-db')?.addEventListener('click', async () => {
+        const r = await api.dbClear().catch(() => null);
+        if (r?.cleared) {
+            toast('Database cleared', false);
+            await mount(_container);
+        } else {
+            toast('Clear failed', true);
+        }
+    });
+
+    document.getElementById('db-p-search')?.addEventListener('input', (e) => {
+        _pQuery = e.target.value;
+        _pPage = 0;
+        rerenderTables();
+    });
+
+    document.getElementById('db-c-search')?.addEventListener('input', (e) => {
+        _cQuery = e.target.value;
+        _cPage = 0;
+        rerenderTables();
+    });
+
+    _container.querySelectorAll('th[data-ptable]').forEach(th => {
+        th.addEventListener('click', () => {
+            const col = th.dataset.ptable;
+            if (_pSort.col === col) _pSort.asc = !_pSort.asc;
+            else { _pSort.col = col; _pSort.asc = true; }
+            _pPage = 0;
+            rerenderTables();
+        });
+    });
+
+    _container.querySelectorAll('th[data-ctable]').forEach(th => {
+        th.addEventListener('click', () => {
+            const col = th.dataset.ctable;
+            if (_cSort.col === col) _cSort.asc = !_cSort.asc;
+            else { _cSort.col = col; _cSort.asc = true; }
+            _cPage = 0;
+            rerenderTables();
+        });
+    });
+
+    document.getElementById('pp-prev')?.addEventListener('click', () => { _pPage--; rerenderTables(); });
+    document.getElementById('pp-next')?.addEventListener('click', () => { _pPage++; rerenderTables(); });
+    document.getElementById('cp-prev')?.addEventListener('click', () => { _cPage--; rerenderTables(); });
+    document.getElementById('cp-next')?.addEventListener('click', () => { _cPage++; rerenderTables(); });
+};
+
+const rerenderTables = () => {
+    const content = _container.querySelector('.db-content');
+    if (!content) return;
+    content.innerHTML = `
+        <div class="db-section-title">Players <span class="db-count">${_players?.length ?? 0}</span></div>
+        <input class="db-search" id="db-p-search" type="text" placeholder="Search by name or UUID" value="${esc(_pQuery)}">
+        ${renderPlayers()}
+        <div class="db-section-title" style="margin-top:40px">
+            Chat History <span class="db-count">${_chat?.length ?? 0}</span>
+            ${_chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
+        </div>
+        <input class="db-search" id="db-c-search" type="text" placeholder="Search by player or message" value="${esc(_cQuery)}">
+        ${renderChat()}
+        <div style="margin-top:40px">
+            <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
+        </div>
+    `;
+    bindEvents();
+    const pEl = document.getElementById('db-p-search');
+    const cEl = document.getElementById('db-c-search');
+    if (document.activeElement === pEl || document.activeElement === cEl) return;
 };
 
 const exportCsv = (chat) => {

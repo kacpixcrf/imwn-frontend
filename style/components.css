@@ -387,3 +387,106 @@
     from { opacity: 0; transform: translateY(6px); }
     to   { opacity: 1; transform: translateY(0); }
 }
+
+/* player-meta row */
+.player-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* DB search input */
+.db-search {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 10px;
+    padding: 7px 12px;
+    background: var(--surface-2);
+    color: var(--text);
+    border: none;
+    border-radius: 0 !important;
+    font-size: 13px;
+    outline: none;
+}
+.db-search:focus {
+    background: var(--surface-3, var(--surface-2));
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* sortable column headers */
+th.sortable {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+}
+th.sortable:hover {
+    color: var(--accent);
+}
+.sort-arrow {
+    font-size: 11px;
+    opacity: 0.5;
+    margin-left: 2px;
+}
+.sort-asc, .sort-desc {
+    opacity: 1;
+    color: var(--accent);
+}
+
+/* DB pagination */
+.db-pagination {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+    font-size: 13px;
+}
+.db-page-info {
+    color: var(--text-muted);
+}
+
+/* Action log */
+.action-log {
+    margin-top: 20px;
+    border-top: 1px solid var(--border, #333);
+    padding-top: 14px;
+}
+.action-log-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+}
+.action-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.log-empty {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 4px 0;
+}
+.log-entry {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 12px;
+}
+.log-time {
+    color: var(--text-muted);
+    font-family: var(--font-mono, monospace);
+    flex-shrink: 0;
+}
+.log-action {
+    color: var(--text);
+}
+.log-players {
+    color: var(--accent);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
