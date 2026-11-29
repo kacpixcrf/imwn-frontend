@@ -83,7 +83,7 @@ const stopPoll = () => {
 };
 
 on('view', render);
-on('players', () => { refreshList(); refreshActions(); });
+on('players', () => { refreshList(); });
 on('selection', () => { syncSelection(); refreshActions(); });
 
 render();

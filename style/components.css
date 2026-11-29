@@ -121,6 +121,17 @@
     color: var(--text-dim);
 }
 
+.section-group-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text-muted);
+    font-weight: 700;
+    padding: 6px 0;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--surface-2);
+}
+
 .section {
     margin-bottom: 28px;
 }

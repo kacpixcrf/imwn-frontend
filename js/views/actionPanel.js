@@ -11,7 +11,19 @@ export const mount = (container) => {
 
 export const refresh = () => {
     if (!_container) return;
-    render();
+    preserveInputs(() => render());
+};
+
+const preserveInputs = (fn) => {
+    const saved = {};
+    _container.querySelectorAll('input').forEach(el => {
+        if (el.id) saved[el.id] = el.value;
+    });
+    fn();
+    Object.entries(saved).forEach(([id, val]) => {
+        const el = document.getElementById(id);
+        if (el && val) el.value = val;
+    });
 };
 
 const render = () => {
@@ -29,6 +41,7 @@ const render = () => {
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>` : ''}
         <div class="main-panel">
+            <div class="section-group-label">Selected Players</div>
             <div class="section">
                 <div class="section-label">Message</div>
                 <div class="row">
@@ -47,22 +60,45 @@ const render = () => {
                 <div class="section-label">Join Server</div>
                 <div class="row">
                     <input id="ap-ip" type="text" placeholder="IP" style="flex:2">
-                    <input id="ap-port" type="number" placeholder="25565" value="25565" style="flex:1;min-width:0">
+                    <input id="ap-port" type="number" placeholder="25565" style="flex:1;min-width:0">
                     <button class="btn btn-accent" id="ap-btn-join" ${n === 0 ? 'disabled' : ''}>Join</button>
                 </div>
             </div>
             <div class="section">
                 <div class="section-label">Disconnect</div>
                 <div class="row">
-                    <input id="ap-dc-reason" type="text" placeholder="Reason (optional, default: Disconnected)">
+                    <input id="ap-dc-reason" type="text" placeholder="Reason (optional)">
                     <button class="btn btn-danger" id="ap-btn-dc" ${n === 0 ? 'disabled' : ''}>Disconnect</button>
                 </div>
             </div>
+            <div class="section-group-label">All Players</div>
             <div class="section">
-                <div class="section-label">Broadcast Disconnect</div>
+                <div class="section-label">Message All</div>
                 <div class="row">
-                    <input id="ap-bdc-reason" type="text" placeholder="Reason (optional)">
-                    <button class="btn btn-danger" id="ap-btn-bdc">Disconnect All</button>
+                    <input id="ap-all-msg" type="text" placeholder="Message text">
+                    <button class="btn btn-accent" id="ap-btn-all-msg">Send</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Command All</div>
+                <div class="row">
+                    <input id="ap-all-cmd" type="text" placeholder="Command (no leading slash)">
+                    <button class="btn btn-accent" id="ap-btn-all-cmd">Run</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Join Server (Menu players)</div>
+                <div class="row">
+                    <input id="ap-all-ip" type="text" placeholder="IP" style="flex:2">
+                    <input id="ap-all-port" type="number" placeholder="25565" style="flex:1;min-width:0">
+                    <button class="btn btn-accent" id="ap-btn-all-join">Join</button>
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Disconnect All</div>
+                <div class="row">
+                    <input id="ap-all-dc-reason" type="text" placeholder="Reason (optional)">
+                    <button class="btn btn-danger" id="ap-btn-all-dc">Disconnect</button>
                 </div>
             </div>
         </div>
@@ -108,10 +144,34 @@ const bind = (uuids) => {
         toast(r ? `Disconnected ${r.sent?.length ?? 0}` : 'Error', !r);
     });
 
-    document.getElementById('ap-btn-bdc')?.addEventListener('click', async () => {
-        const reason = document.getElementById('ap-bdc-reason').value.trim() || null;
-        const r = await api.broadcastDisconnect(reason).catch(() => null);
-        toast(r ? `Broadcast disconnect sent` : 'Error', !r);
+    document.getElementById('ap-btn-all-msg')?.addEventListener('click', async () => {
+        const msg = document.getElementById('ap-all-msg').value.trim();
+        if (!msg) return;
+        const r = await api.allMessage(msg).catch(() => null);
+        toast(r ? `Sent to all` : 'Error', !r);
+        if (r) document.getElementById('ap-all-msg').value = '';
+    });
+
+    document.getElementById('ap-btn-all-cmd')?.addEventListener('click', async () => {
+        const cmd = document.getElementById('ap-all-cmd').value.trim();
+        if (!cmd) return;
+        const r = await api.allCommand(cmd).catch(() => null);
+        toast(r ? `Command sent to all` : 'Error', !r);
+        if (r) document.getElementById('ap-all-cmd').value = '';
+    });
+
+    document.getElementById('ap-btn-all-join')?.addEventListener('click', async () => {
+        const ip = document.getElementById('ap-all-ip').value.trim();
+        const port = document.getElementById('ap-all-port').value || '25565';
+        if (!ip) return;
+        const r = await api.allJoin(ip, port).catch(() => null);
+        toast(r ? `Join sent to ${r.sent?.length ?? 0}` : 'Error', !r);
+    });
+
+    document.getElementById('ap-btn-all-dc')?.addEventListener('click', async () => {
+        const reason = document.getElementById('ap-all-dc-reason').value.trim() || null;
+        const r = await api.allDisconnect(reason).catch(() => null);
+        toast(r ? `Disconnected all` : 'Error', !r);
     });
 };
 
