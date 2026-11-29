@@ -32,6 +32,10 @@ const dismissSplash = () => {
     }, 400);
 };
 
+setTimeout(() => {
+    if (!splashDone) document.getElementById('splash-hint')?.classList.add('visible');
+}, 5000);
+
 const buildHeader = (activePath) => `
     <header class="app-header">
         <span class="app-title" data-link="/dashboard">imwn</span>
