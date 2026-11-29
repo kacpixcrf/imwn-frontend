@@ -4,7 +4,6 @@ import { toast } from '../toast.js';
 
 const MC_CHAT_MAX = 256;
 const MC_COMMAND_MAX = 256;
-const MC_REASON_MAX = 256;
 const MC_IP_MAX = 253;
 const PORT_MIN = 1;
 const PORT_MAX = 65535;
@@ -52,7 +51,6 @@ const buildToast = (r, nameMap, action) => {
     const labels = {
         message:    { sent: 'Message sent', menu: 'In menu', nc: 'Not connected' },
         command:    { sent: 'Command sent', menu: 'In menu', nc: 'Not connected' },
-        disconnect: { sent: 'Disconnected', menu: 'In menu', nc: 'Not connected' },
     }[action] || { sent: 'Done', menu: 'In menu', nc: 'Not connected' };
 
     const parts = [];
@@ -170,13 +168,6 @@ const bind = (uuids, nameMap) => {
         if (sent.length) parts.push(`Joining: ${sent.join(', ')}`);
         if (failed.length) parts.push(`In game: ${failed.join(', ')}`);
         toast(parts.join(' | ') || 'No players', !sent.length);
-    });
-
-    document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
-        const reason = document.getElementById('ap-dc-reason').value.trim() || null;
-        const r = await api.disconnect(uuids, reason).catch(() => null);
-        const { msg: text, err } = buildToast(r, nameMap, 'disconnect');
-        toast(text, err);
     });
 };
 
