@@ -463,15 +463,17 @@ th.sortable:hover {
 }
 
 /* stats bar */
+.ap-stats-section {
+    background: var(--surface-2);
+}
+
 .ap-stats {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
-    padding: 8px 16px;
-    background: var(--surface-2);
+    padding: 10px 16px;
     font-size: 12px;
-    border-bottom: 1px solid var(--surface-3);
-    flex-shrink: 0;
+    justify-content: center;
 }
 
 .stat-item {

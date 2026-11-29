@@ -21,6 +21,7 @@ let _view = 'controls';
 let _chatUuid = null;
 let _chatPollId = null;
 let _moveIntervals = {};
+let _moveMode = 'single';
 
 export const mount = (container) => {
     _container = container;
@@ -115,7 +116,7 @@ const renderStats = (selPlayers) => {
     const p = selPlayers[0];
     if (p.state === 'menu') return '';
     const parts = [];
-    if (p.ip) parts.push(`<span class="stat-item"><span class="stat-label">IP</span>${esc(p.ip)}</span>`);
+    if (p.ip) parts.push(`<span class="stat-item"><span class="stat-label">Server</span>${esc(p.ip)}</span>`);
     if (p.health != null) parts.push(`<span class="stat-item"><span class="stat-label">HP</span>${Math.round(p.health * 10) / 10}</span>`);
     if (p.food != null) parts.push(`<span class="stat-item"><span class="stat-label">Food</span>${p.food}</span>`);
     if (p.x != null) parts.push(`<span class="stat-item"><span class="stat-label">XYZ</span>${Math.round(p.x)} ${Math.round(p.y)} ${Math.round(p.z)}</span>`);
@@ -140,10 +141,11 @@ const render = () => {
 
     const hasInGame = selPlayers.some(p => p.state !== 'menu');
     const hasInMenu = selPlayers.some(p => p.state === 'menu');
+    const single = uuids.length === 1;
     _hasInGame = hasInGame;
     _hasInMenu = hasInMenu;
 
-    const singleUuid = uuids.length === 1 ? uuids[0] : null;
+    const singleUuid = single ? uuids[0] : null;
     const statsHtml = renderStats(selPlayers);
 
     if (_view === 'chat') {
@@ -172,9 +174,9 @@ const render = () => {
             ${selPlayers.map(p => `<span class="tag ${p.state === 'menu' ? 'tag-muted' : ''}">${esc(p.name)}</span>`).join('')}
             <button class="btn btn-sm" id="ap-clear">Clear</button>
         </div>
-        ${statsHtml ? `<div class="ap-stats">${statsHtml}</div>` : ''}
         <div class="ap-sections">
-            ${hasInGame ? `
+            ${statsHtml ? `<div class="ap-section ap-stats-section"><div class="ap-stats">${statsHtml}</div></div>` : ''}
+            ${single && hasInGame ? `
             <div class="ap-section">
                 <div class="ap-section-label">Message</div>
                 <div class="ap-row">
@@ -219,9 +221,9 @@ const render = () => {
                     <button class="btn btn-accent" id="ap-btn-url">Open</button>
                 </div>
             </div>
-            ${hasInGame ? `
+            ${single && hasInGame ? `
             <div class="ap-section">
-                <div class="ap-section-label">Move</div>
+                <div class="ap-section-label">Move <button class="btn btn-sm" id="ap-move-mode" style="margin-left:8px">${_moveMode === 'single' ? 'Single' : 'Toggle'}</button></div>
                 <div class="move-grid">
                     <div></div>
                     <button class="btn move-btn" data-dir="forward">W</button>
@@ -234,6 +236,21 @@ const render = () => {
                     <button class="btn move-btn" data-dir="sprint">Sprint</button>
                 </div>
             </div>
+            <div class="ap-section">
+                <div class="ap-section-label">Actions</div>
+                <div class="ap-btn-grid">
+                    <button class="btn ap-full-btn" id="ap-btn-respawn">Respawn</button>
+                    <button class="btn ap-full-btn" id="ap-btn-close">Close GUI</button>
+                    <button class="btn ap-full-btn" id="ap-btn-drop">Drop Item</button>
+                    <button class="btn ap-full-btn" id="ap-btn-dropall">Drop Stack</button>
+                </div>
+            </div>
+            <div class="ap-section">
+                <div class="ap-section-label">Disconnect</div>
+                <button class="btn btn-danger ap-full-btn" id="ap-btn-dc">Disconnect</button>
+            </div>
+            ` : ''}
+            ${!single && hasInGame ? `
             <div class="ap-section">
                 <div class="ap-section-label">Actions</div>
                 <div class="ap-btn-grid">
@@ -293,32 +310,33 @@ const fetchChat = async (uuid) => {
     if (!el) { stopChatPoll(); return; }
     try {
         const { key, url: base } = getConfig();
-        const r = await fetch(`${base}/api/players/${encodeURIComponent(uuid)}/chat?limit=${CHAT_LIMIT}`, {
-            headers: { 'Authorization': `Bearer ${key}` },
-        });
-        if (!r.ok) return;
-        const data = await r.json();
-        if (!document.getElementById('ap-chat-log')) return;
-        if (!Array.isArray(data) || data.length === 0) {
-            el.innerHTML = '<div class="ap-chat-empty">No chat history</div>';
-            return;
+        const res = await fetch(`${base}/api/players/${uuid}/chat?limit=${CHAT_LIMIT}`, { headers: { 'x-api-key': key } });
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        const entries = Array.isArray(data) ? data : (data.entries ?? []);
+        const sorted = [...entries].sort((a, b) => new Date(a.sent_at) - new Date(b.sent_at));
+        if (sorted.length === 0) {
+            el.innerHTML = '<div class="ap-chat-empty">No messages</div>';
+        } else {
+            el.innerHTML = sorted.map(e => `<div class="ap-chat-entry"><span class="ap-chat-time">${fmtTime(e.sent_at)}</span><span class="ap-chat-content">${esc(e.content)}</span></div>`).join('');
         }
-        el.innerHTML = data.map(c => `
-            <div class="ap-chat-entry">
-                <span class="ap-chat-time">${fmtTime(c.sent_at)}</span>
-                <span class="ap-chat-content">${esc(c.content)}</span>
-            </div>
-        `).join('');
         el.scrollTop = el.scrollHeight;
-    } catch {}
+    } catch {
+        const existing = el.querySelector('.ap-chat-entry');
+        if (!existing) el.innerHTML = '<div class="ap-chat-empty">Failed to load</div>';
+    }
 };
 
 const bind = (uuids) => {
-    document.getElementById('ap-clear')?.addEventListener('click', () => { stopAllMove(); clearSelected(); });
+    _container.querySelector('#ap-clear')?.addEventListener('click', () => { stopAllMove(); clearSelected(); });
 
-    document.getElementById('ap-btn-chat')?.addEventListener('click', () => {
-        _view = 'chat';
-        render();
+    document.getElementById('ap-btn-chat')?.addEventListener('click', () => { _view = 'chat'; render(); });
+
+    document.getElementById('ap-move-mode')?.addEventListener('click', () => {
+        stopAllMove();
+        _moveMode = _moveMode === 'single' ? 'toggle' : 'single';
+        const btn = document.getElementById('ap-move-mode');
+        if (btn) btn.textContent = _moveMode === 'single' ? 'Single' : 'Toggle';
     });
 
     const ipEl = document.getElementById('ap-ip');
@@ -382,15 +400,19 @@ const bind = (uuids) => {
     _container.querySelectorAll('.move-btn[data-dir]').forEach(btn => {
         btn.addEventListener('click', () => {
             const dir = btn.dataset.dir;
-            if (_moveIntervals[dir]) {
-                clearInterval(_moveIntervals[dir]);
-                delete _moveIntervals[dir];
-                btn.classList.remove('move-active');
+            if (_moveMode === 'toggle') {
+                if (_moveIntervals[dir]) {
+                    clearInterval(_moveIntervals[dir]);
+                    delete _moveIntervals[dir];
+                    btn.classList.remove('move-active');
+                } else {
+                    const send = () => movePlayer(uuids, dir, MOVE_DURATION_MS).catch(() => null);
+                    send();
+                    _moveIntervals[dir] = setInterval(send, MOVE_SEND_INTERVAL);
+                    btn.classList.add('move-active');
+                }
             } else {
-                const send = () => movePlayer(uuids, dir, MOVE_DURATION_MS).catch(() => null);
-                send();
-                _moveIntervals[dir] = setInterval(send, MOVE_SEND_INTERVAL);
-                btn.classList.add('move-active');
+                movePlayer(uuids, dir, MOVE_DURATION_MS).catch(() => null);
             }
         });
     });

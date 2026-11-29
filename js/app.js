@@ -1,7 +1,7 @@
 import { isConfigured } from './config.js';
 import { on, setPlayers } from './state.js';
 import { renderSettings } from './views/settings.js';
-import { mount as mountList, refresh as refreshList, syncSelection } from './views/playerList.js';
+import { mount as mountList, refresh as refreshList, syncSelection, refreshMobileList } from './views/playerList.js';
 import { mount as mountActions, refresh as refreshActions } from './views/actionPanel.js';
 import { mount as mountDatabase } from './views/database.js';
 import { mount as mountProfile } from './views/playerProfile.js';
@@ -52,6 +52,11 @@ const buildHeader = (activePath) => `
         <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" data-link="/dashboard">Dashboard</button>
         <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" data-link="/database">Database</button>
         <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" data-link="/settings">Settings</button>
+        ${activePath === '/dashboard' ? `
+        <div class="mobile-menu-sep"></div>
+        <div class="mobile-menu-label">Players</div>
+        <div id="mobile-player-list"></div>
+        ` : ''}
     </div>
 `;
 
@@ -61,13 +66,17 @@ const bindHamburger = () => {
     if (!btn || !menu) return;
     btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        const opening = !menu.classList.contains('open');
         menu.classList.toggle('open');
         btn.classList.toggle('open');
+        if (opening) refreshMobileList();
     });
-    document.addEventListener('click', () => {
-        menu.classList.remove('open');
-        btn.classList.remove('open');
-    }, { once: false, capture: false });
+    document.addEventListener('click', (e) => {
+        if (!menu.contains(e.target) && e.target !== btn) {
+            menu.classList.remove('open');
+            btn.classList.remove('open');
+        }
+    });
     menu.querySelectorAll('[data-link]').forEach(el => {
         el.addEventListener('click', () => {
             menu.classList.remove('open');
