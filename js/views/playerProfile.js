@@ -34,7 +34,7 @@ const renderPage = (data) => {
                 <div class="profile-meta">
                     <div class="profile-meta-row"><span class="profile-meta-label">UUID</span><span class="mono">${esc(player.uuid)}</span></div>
                     <div class="profile-meta-row"><span class="profile-meta-label">Last Seen</span><span>${fmtDate(player.last_seen)}</span></div>
-                    <div class="profile-meta-row"><span class="profile-meta-label">Last Server</span><span>${player.last_server_ip ? `${esc(player.last_server_ip)}:${player.last_server_port}` : '—'}</span></div>
+                    <div class="profile-meta-row"><span class="profile-meta-label">Last Server</span><span>${player.last_server_ip ? `${esc(player.last_server_ip)}:${player.last_server_port}` : '-'}</span></div>
                 </div>
                 <div class="db-section-title" style="margin-top:32px">Chat History <span class="db-count">${chat?.length ?? 0}</span></div>
                 ${renderChat(chat)}
@@ -70,7 +70,7 @@ const renderChat = (chat) => {
 };
 
 const fmtDate = (iso) => {
-    if (!iso) return '—';
+    if (!iso) return '-';
     return new Date(iso).toLocaleString('sv').replace('T', ' ');
 };
 

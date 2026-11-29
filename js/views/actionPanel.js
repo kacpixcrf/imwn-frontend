@@ -1,5 +1,6 @@
 import { getSelected, getPlayers, clearSelected } from '../state.js';
-import { sendMessage, sendCommand, joinServer, disconnect, showText, respawn, closeScreen, openUrl, dropItem, quitGame, movePlayer, requestInventory } from '../api.js';
+import { sendMessage, sendCommand, joinServer, disconnect, showText, respawn, closeScreen, openUrl, dropItem, quitGame, movePlayer } from '../api.js';
+import { getConfig } from '../config.js';
 import { toast } from '../toast.js';
 
 const MC_CHAT_MAX = 256;
@@ -7,19 +8,21 @@ const MC_COMMAND_MAX = 256;
 const MC_IP_MAX = 253;
 const PORT_MIN = 1;
 const PORT_MAX = 65535;
-const LOG_MAX = 20;
+const CHAT_LIMIT = 30;
 
 const IP_PATTERN = /^[a-zA-Z0-9.\-:]*$/;
 
 let _container = null;
 let _hasInGame = false;
 let _hasInMenu = false;
-let _actionLog = [];
+let _chatUuid = null;
+let _chatPollId = null;
 
 export const mount = (container) => {
     _container = container;
     _hasInGame = false;
     _hasInMenu = false;
+    stopChatPoll();
     render();
 };
 
@@ -31,6 +34,7 @@ export const refresh = () => {
     const uuids = [...sel];
 
     if (uuids.length === 0) {
+        stopChatPoll();
         render();
         return;
     }
@@ -40,6 +44,7 @@ export const refresh = () => {
 
     if (newHasInGame === _hasInGame && newHasInMenu === _hasInMenu) {
         updateTags(selPlayers);
+        maybeRestartChatPoll(uuids);
         return;
     }
 
@@ -75,40 +80,12 @@ const preserveInputs = (fn) => {
     }
 };
 
-const logAction = (action, names) => {
-    const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    const ss = String(now.getSeconds()).padStart(2, '0');
-    _actionLog.unshift({ time: `${hh}:${mm}:${ss}`, action, names });
-    if (_actionLog.length > LOG_MAX) _actionLog.length = LOG_MAX;
-    rerenderLog();
-};
-
-const rerenderLog = () => {
-    const el = _container?.querySelector('.action-log-list');
-    if (!el) return;
-    el.innerHTML = renderLogItems();
-};
-
-const renderLogItems = () => {
-    if (!_actionLog.length) return '<div class="log-empty">No actions yet</div>';
-    return _actionLog.map(e => `
-        <div class="log-entry">
-            <span class="log-time">${esc(e.time)}</span>
-            <span class="log-action">${esc(e.action)}</span>
-            ${e.names?.length ? `<span class="log-players">${e.names.map(esc).join(', ')}</span>` : ''}
-        </div>
-    `).join('');
-};
-
 const ok = (action) => toast(action, false);
 const fail = (r) => toast(r?.error || 'Request failed', true);
-const handle = (r, action, names) => {
+const handle = (r, action) => {
     if (!r || r.error) { fail(r); return false; }
     if (!r.sent?.length && !r.not_connected?.length) { fail(r); return false; }
     ok(action);
-    logAction(action, names);
     return true;
 };
 
@@ -119,10 +96,8 @@ const render = () => {
     const uuids = [...sel];
 
     if (uuids.length === 0) {
-        _container.innerHTML = `
-            <div class="panel-empty">Select a player</div>
-            ${renderLog()}
-        `;
+        stopChatPoll();
+        _container.innerHTML = '<div class="panel-empty">Select a player</div>';
         _hasInGame = false;
         _hasInMenu = false;
         return;
@@ -132,6 +107,8 @@ const render = () => {
     const hasInMenu = selPlayers.some(p => p.state === 'menu');
     _hasInGame = hasInGame;
     _hasInMenu = hasInMenu;
+
+    const singleUuid = uuids.length === 1 ? uuids[0] : null;
 
     _container.innerHTML = `
         <div class="selected-bar">
@@ -186,26 +163,17 @@ const render = () => {
             </div>
             ${hasInGame ? `
             <div class="section">
-                <div class="section-label">Actions</div>
-                <div class="row">
-                    <button class="btn" id="ap-btn-respawn">Respawn</button>
-                    <button class="btn" id="ap-btn-close">Close GUI</button>
-                    <button class="btn" id="ap-btn-drop">Drop Item</button>
-                    <button class="btn" id="ap-btn-dropall">Drop Stack</button>
-                </div>
-            </div>
-            <div class="section">
                 <div class="section-label">Move</div>
                 <div class="move-grid">
                     <div></div>
-                    <button class="btn move-btn" id="ap-btn-fwd" data-dir="forward">W</button>
+                    <button class="btn move-btn" data-dir="forward">W</button>
                     <div></div>
-                    <button class="btn move-btn" id="ap-btn-left" data-dir="left">A</button>
-                    <button class="btn move-btn" id="ap-btn-back" data-dir="back">S</button>
-                    <button class="btn move-btn" id="ap-btn-right" data-dir="right">D</button>
-                    <button class="btn move-btn" id="ap-btn-jump" data-dir="jump">Jump</button>
-                    <button class="btn move-btn" id="ap-btn-sneak" data-dir="sneak">Sneak</button>
-                    <button class="btn move-btn" id="ap-btn-sprint" data-dir="sprint">Sprint</button>
+                    <button class="btn move-btn" data-dir="left">A</button>
+                    <button class="btn move-btn" data-dir="back">S</button>
+                    <button class="btn move-btn" data-dir="right">D</button>
+                    <button class="btn move-btn" data-dir="jump">Jump</button>
+                    <button class="btn move-btn" data-dir="sneak">Sneak</button>
+                    <button class="btn move-btn" data-dir="sprint">Sprint</button>
                 </div>
                 <div class="row" style="margin-top:8px">
                     <label class="move-label">ms</label>
@@ -213,11 +181,13 @@ const render = () => {
                 </div>
             </div>
             <div class="section">
-                <div class="section-label">Inventory</div>
+                <div class="section-label">Actions</div>
                 <div class="row">
-                    <button class="btn" id="ap-btn-inv">Refresh Inventory</button>
+                    <button class="btn" id="ap-btn-respawn">Respawn</button>
+                    <button class="btn" id="ap-btn-close">Close GUI</button>
+                    <button class="btn" id="ap-btn-drop">Drop Item</button>
+                    <button class="btn" id="ap-btn-dropall">Drop Stack</button>
                 </div>
-                <div class="inv-grid" id="ap-inv-grid">${renderInventoryItems(selPlayers)}</div>
             </div>
             <div class="section">
                 <div class="section-label">Disconnect</div>
@@ -232,22 +202,70 @@ const render = () => {
                     <button class="btn btn-danger" id="ap-btn-quit">Quit</button>
                 </div>
             </div>
+            ${singleUuid ? `
+            <div class="section">
+                <div class="section-label">Chat</div>
+                <div class="ap-chat-log" id="ap-chat-log"><div class="ap-chat-loading">Loading...</div></div>
+            </div>
+            ` : ''}
         </div>
-        ${renderLog()}
     `;
 
-    bind(uuids, selPlayers);
+    bind(uuids);
+
+    if (singleUuid) {
+        startChatPoll(singleUuid);
+    } else {
+        stopChatPoll();
+    }
 };
 
-const renderLog = () => `
-    <div class="action-log">
-        <div class="action-log-title">Action Log</div>
-        <div class="action-log-list">${renderLogItems()}</div>
-    </div>
-`;
+const startChatPoll = (uuid) => {
+    if (_chatUuid === uuid && _chatPollId) return;
+    stopChatPoll();
+    _chatUuid = uuid;
+    fetchChat(uuid);
+    _chatPollId = setInterval(() => fetchChat(uuid), 5000);
+};
 
-const bind = (uuids, selPlayers) => {
-    const names = selPlayers.map(p => p.name);
+const stopChatPoll = () => {
+    if (_chatPollId) { clearInterval(_chatPollId); _chatPollId = null; }
+    _chatUuid = null;
+};
+
+const maybeRestartChatPoll = (uuids) => {
+    const singleUuid = uuids.length === 1 ? uuids[0] : null;
+    if (!singleUuid) { stopChatPoll(); return; }
+    if (_chatUuid !== singleUuid) startChatPoll(singleUuid);
+};
+
+const fetchChat = async (uuid) => {
+    const el = document.getElementById('ap-chat-log');
+    if (!el) { stopChatPoll(); return; }
+    try {
+        const { key, url: base } = getConfig();
+        const r = await fetch(`${base}/api/players/${encodeURIComponent(uuid)}/chat?limit=${CHAT_LIMIT}`, {
+            headers: { 'Authorization': `Bearer ${key}` },
+        });
+        if (!r.ok) return;
+        const data = await r.json();
+        if (!document.getElementById('ap-chat-log')) return;
+        if (!Array.isArray(data) || data.length === 0) {
+            el.innerHTML = '<div class="ap-chat-empty">No chat history</div>';
+            return;
+        }
+        el.innerHTML = data.map(c => `
+            <div class="ap-chat-entry">
+                <span class="ap-chat-time">${fmtTime(c.sent_at)}</span>
+                <span class="kind-tag kind-${esc(c.kind)}">${esc(c.kind)}</span>
+                <span class="ap-chat-content">${esc(c.content)}</span>
+            </div>
+        `).join('');
+        el.scrollTop = el.scrollHeight;
+    } catch {}
+};
+
+const bind = (uuids) => {
     document.getElementById('ap-clear')?.addEventListener('click', clearSelected);
 
     const ipEl = document.getElementById('ap-ip');
@@ -268,14 +286,14 @@ const bind = (uuids, selPlayers) => {
         const msg = document.getElementById('ap-msg').value.trim();
         if (!msg) return;
         const r = await sendMessage(uuids, msg).catch(() => null);
-        if (handle(r, 'Message sent', names)) document.getElementById('ap-msg').value = '';
+        if (handle(r, 'Message sent')) document.getElementById('ap-msg').value = '';
     });
 
     document.getElementById('ap-btn-cmd')?.addEventListener('click', async () => {
         const cmd = document.getElementById('ap-cmd').value.trim();
         if (!cmd) return;
         const r = await sendCommand(uuids, cmd).catch(() => null);
-        if (handle(r, 'Command sent', names)) document.getElementById('ap-cmd').value = '';
+        if (handle(r, 'Command sent')) document.getElementById('ap-cmd').value = '';
     });
 
     document.getElementById('ap-btn-join')?.addEventListener('click', async () => {
@@ -290,7 +308,6 @@ const bind = (uuids, selPlayers) => {
             if (r?.sent?.length) anyOk = true;
             else if (r?.error) { toast(r.error, true); return; }
         }
-        if (anyOk) logAction('Join server', names);
         anyOk ? toast('Joining', false) : toast('Not connected', true);
     });
 
@@ -299,44 +316,14 @@ const bind = (uuids, selPlayers) => {
         const text = document.getElementById('ap-text').value.trim();
         if (!text) return;
         const r = await showText(uuids, textType, text, 10, 70, 20).catch(() => null);
-        handle(r, 'Text sent', names);
+        handle(r, 'Sent');
     });
 
     document.getElementById('ap-btn-url')?.addEventListener('click', async () => {
         const url = document.getElementById('ap-url').value.trim();
         if (!url) return;
         const r = await openUrl(uuids, url).catch(() => null);
-        handle(r, 'URL opened', names);
-    });
-
-    document.getElementById('ap-btn-respawn')?.addEventListener('click', async () => {
-        const r = await respawn(uuids).catch(() => null);
-        handle(r, 'Respawned', names);
-    });
-
-    document.getElementById('ap-btn-close')?.addEventListener('click', async () => {
-        const r = await closeScreen(uuids).catch(() => null);
-        handle(r, 'Screen closed', names);
-    });
-
-    document.getElementById('ap-btn-drop')?.addEventListener('click', async () => {
-        const r = await dropItem(uuids, false).catch(() => null);
-        handle(r, 'Item dropped', names);
-    });
-
-    document.getElementById('ap-btn-dropall')?.addEventListener('click', async () => {
-        const r = await dropItem(uuids, true).catch(() => null);
-        handle(r, 'Stack dropped', names);
-    });
-
-    document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
-        const r = await disconnect(uuids).catch(() => null);
-        handle(r, 'Disconnected', names);
-    });
-
-    document.getElementById('ap-btn-quit')?.addEventListener('click', async () => {
-        const r = await quitGame(uuids).catch(() => null);
-        handle(r, 'Quit sent', names);
+        handle(r, 'URL opened');
     });
 
     _container.querySelectorAll('.move-btn[data-dir]').forEach(btn => {
@@ -344,28 +331,50 @@ const bind = (uuids, selPlayers) => {
             const dir = btn.dataset.dir;
             const ms = Math.max(50, Math.min(10000, parseInt(document.getElementById('ap-move-ms')?.value || '500', 10) || 500));
             const r = await movePlayer(uuids, dir, ms).catch(() => null);
-            handle(r, `Move ${dir}`, names);
+            handle(r, `Move ${dir}`);
         });
     });
 
-    document.getElementById('ap-btn-inv')?.addEventListener('click', async () => {
-        const r = await requestInventory(uuids).catch(() => null);
-        handle(r, 'Inventory requested', names);
+    document.getElementById('ap-btn-respawn')?.addEventListener('click', async () => {
+        const r = await respawn(uuids).catch(() => null);
+        handle(r, 'Respawned');
+    });
+
+    document.getElementById('ap-btn-close')?.addEventListener('click', async () => {
+        const r = await closeScreen(uuids).catch(() => null);
+        handle(r, 'Screen closed');
+    });
+
+    document.getElementById('ap-btn-drop')?.addEventListener('click', async () => {
+        const r = await dropItem(uuids, false).catch(() => null);
+        handle(r, 'Item dropped');
+    });
+
+    document.getElementById('ap-btn-dropall')?.addEventListener('click', async () => {
+        const r = await dropItem(uuids, true).catch(() => null);
+        handle(r, 'Stack dropped');
+    });
+
+    document.getElementById('ap-btn-dc')?.addEventListener('click', async () => {
+        const r = await disconnect(uuids).catch(() => null);
+        handle(r, 'Disconnected');
+    });
+
+    document.getElementById('ap-btn-quit')?.addEventListener('click', async () => {
+        const r = await quitGame(uuids).catch(() => null);
+        handle(r, 'Quit sent');
     });
 };
 
-const isValidIp = (val) => val.length > 0 && val.length <= MC_IP_MAX && IP_PATTERN.test(val);
-
-const renderInventoryItems = (selPlayers) => {
-    const items = selPlayers.length === 1 ? (selPlayers[0].inventory ?? []) : [];
-    if (!items.length) return '<div class="inv-empty">No inventory data — click Refresh Inventory</div>';
-    return items.map(item => `
-        <div class="inv-item" title="${esc(item.id)}">
-            <span class="inv-count">${item.count}</span>
-            <span class="inv-name">${esc(item.name)}</span>
-            <span class="inv-id">${esc(item.id.replace('minecraft:', ''))}</span>
-        </div>
-    `).join('');
+const fmtTime = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const ss = String(d.getSeconds()).padStart(2, '0');
+    return `${hh}:${mm}:${ss}`;
 };
+
+const isValidIp = (val) => val.length > 0 && val.length <= MC_IP_MAX && IP_PATTERN.test(val);
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

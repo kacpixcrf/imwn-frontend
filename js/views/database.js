@@ -146,7 +146,7 @@ const renderPlayers = () => {
                         <td class="strong"><a href="/player/${esc(p.uuid)}" data-link="/player/${esc(p.uuid)}">${esc(p.name)}</a></td>
                         <td class="mono dim">${esc(p.uuid)}</td>
                         <td class="mono dim">${fmtDate(p.last_seen)}</td>
-                        <td class="mono">${p.last_server_ip ? `${esc(p.last_server_ip)}:${p.last_server_port}` : '<span class="dim">—</span>'}</td>
+                        <td class="mono">${p.last_server_ip ? `${esc(p.last_server_ip)}:${p.last_server_port}` : '<span class="dim">-</span>'}</td>
                     </tr>
                     `).join('')}
                 </tbody>
@@ -284,7 +284,7 @@ const exportCsv = (chat) => {
 };
 
 const fmtDate = (iso) => {
-    if (!iso) return '—';
+    if (!iso) return '-';
     return new Date(iso).toLocaleString('sv').replace('T', ' ');
 };
 
