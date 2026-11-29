@@ -37,7 +37,7 @@ export const movePlayer = (uuids, direction, durationMs) =>
 
 export const dbPlayers = () => get('/api/db/players');
 export const dbPlayer = (uuid) => get(`/api/db/players/${encodeURIComponent(uuid)}`);
-export const dbChat = (limit = 500) => get(`/api/db/chat?limit=${limit}`);
+export const dbChat = (limit = 500, uuid = '') => { const p = new URLSearchParams({ limit }); if (uuid) p.set('uuid', uuid); return get(`/api/db/chat?${p}`); };
 export const dbClear = () => post('/api/db/clear', {});
 
 const h = () => {

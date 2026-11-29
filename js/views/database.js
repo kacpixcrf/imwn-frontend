@@ -7,6 +7,7 @@ const PAGE_SIZE = 25;
 let _container = null;
 let _players = null;
 let _chat = null;
+let _chatPlayerUuid = '';
 
 let _pSort = { col: 'name', asc: true };
 let _cSort = { col: 'sent_at', asc: false };
@@ -21,13 +22,10 @@ export const mount = async (container) => {
     _cPage = 0;
     _pQuery = '';
     _cQuery = '';
+    _chatPlayerUuid = '';
+    _chat = null;
     _container.innerHTML = renderLoading();
-    const [players, chat] = await Promise.all([
-        api.dbPlayers().catch(() => null),
-        api.dbChat(DB_CHAT_LIMIT).catch(() => null),
-    ]);
-    _players = players;
-    _chat = chat;
+    _players = await api.dbPlayers().catch(() => null);
     renderAll();
 };
 
@@ -54,10 +52,15 @@ const renderPage = () => `
             <input class="db-search" id="db-p-search" type="text" placeholder="Search by name or UUID" value="${esc(_pQuery)}">
             ${renderPlayers()}
             <div class="db-section-title" style="margin-top:40px">
-                Chat History <span class="db-count">${_chat?.length ?? 0}</span>
+                Chat History
                 ${_chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
             </div>
-            <input class="db-search" id="db-c-search" type="text" placeholder="Search by player or message" value="${esc(_cQuery)}">
+            <div class="db-chat-controls">
+                <select class="db-player-select" id="db-player-select">
+                    <option value="">Select a player...</option>
+                    ${(_players ?? []).map(p => `<option value="${esc(p.uuid)}" ${_chatPlayerUuid === p.uuid ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+                </select>
+            </div>
             ${renderChat()}
             <div style="margin-top:40px">
                 <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
@@ -146,7 +149,7 @@ const renderPlayers = () => {
                         <td class="strong"><a href="/player/${esc(p.uuid)}" data-link="/player/${esc(p.uuid)}">${esc(p.name)}</a></td>
                         <td class="mono dim">${esc(p.uuid)}</td>
                         <td class="mono dim">${fmtDate(p.last_seen)}</td>
-                        <td class="mono">${p.last_server_ip ? `${esc(p.last_server_ip)}:${p.last_server_port}` : '<span class="dim">-</span>'}</td>
+                        <td class="dim">${esc(p.last_server_ip ?? '-')}</td>
                     </tr>
                     `).join('')}
                 </tbody>
@@ -157,18 +160,24 @@ const renderPlayers = () => {
 };
 
 const renderChat = () => {
-    if (!_chat?.length && !_cQuery) return '<div class="empty-state">No records</div>';
+    if (!_chatPlayerUuid) {
+        return '<div class="empty-state">Select a player to view chat history</div>';
+    }
+    if (!_chat) {
+        return '<div class="empty-state">Loading...</div>';
+    }
     const rows = filteredChat();
+    if (!rows.length && !_cQuery) return '<div class="empty-state">No messages</div>';
     if (!rows.length) return '<div class="empty-state">No results</div>';
     const start = _cPage * PAGE_SIZE;
     const page = rows.slice(start, start + PAGE_SIZE);
     const cCols = [
         { key: 'sent_at', label: 'Time' },
-        { key: 'player_name', label: 'Player' },
         { key: 'kind', label: 'Type' },
         { key: 'content', label: 'Content' },
     ];
     return `
+        <input class="db-search" id="db-c-search" type="text" placeholder="Search messages" value="${esc(_cQuery)}">
         <div class="db-table-wrap">
             <table class="db-table">
                 <thead>
@@ -180,8 +189,7 @@ const renderChat = () => {
                     ${page.map(c => `
                     <tr>
                         <td class="mono dim">${fmtDate(c.sent_at)}</td>
-                        <td class="strong"><a href="/player/${esc(c.player_uuid)}" data-link="/player/${esc(c.player_uuid)}">${esc(c.player_name ?? c.player_uuid)}</a></td>
-                        <td><span class="kind-tag kind-${c.kind}">${esc(c.kind)}</span></td>
+                        <td><span class="kind-tag kind-${esc(c.kind)}">${esc(c.kind)}</span></td>
                         <td class="mono">${esc(c.content)}</td>
                     </tr>
                     `).join('')}
@@ -190,6 +198,17 @@ const renderChat = () => {
         </div>
         ${paginationBar(rows.length, _cPage, 'cp')}
     `;
+};
+
+const loadChat = async (uuid) => {
+    _chatPlayerUuid = uuid;
+    _chat = null;
+    _cPage = 0;
+    _cQuery = '';
+    rerenderContent();
+    if (!uuid) return;
+    _chat = await api.dbChat(DB_CHAT_LIMIT, uuid).catch(() => []);
+    rerenderContent();
 };
 
 const bindEvents = () => {
@@ -204,16 +223,20 @@ const bindEvents = () => {
         }
     });
 
+    document.getElementById('db-player-select')?.addEventListener('change', (e) => {
+        loadChat(e.target.value);
+    });
+
     document.getElementById('db-p-search')?.addEventListener('input', (e) => {
         _pQuery = e.target.value;
         _pPage = 0;
-        rerenderTables();
+        rerenderContent();
     });
 
     document.getElementById('db-c-search')?.addEventListener('input', (e) => {
         _cQuery = e.target.value;
         _cPage = 0;
-        rerenderTables();
+        rerenderContent();
     });
 
     _container.querySelectorAll('th[data-ptable]').forEach(th => {
@@ -222,7 +245,7 @@ const bindEvents = () => {
             if (_pSort.col === col) _pSort.asc = !_pSort.asc;
             else { _pSort.col = col; _pSort.asc = true; }
             _pPage = 0;
-            rerenderTables();
+            rerenderContent();
         });
     });
 
@@ -232,17 +255,17 @@ const bindEvents = () => {
             if (_cSort.col === col) _cSort.asc = !_cSort.asc;
             else { _cSort.col = col; _cSort.asc = true; }
             _cPage = 0;
-            rerenderTables();
+            rerenderContent();
         });
     });
 
-    document.getElementById('pp-prev')?.addEventListener('click', () => { _pPage--; rerenderTables(); });
-    document.getElementById('pp-next')?.addEventListener('click', () => { _pPage++; rerenderTables(); });
-    document.getElementById('cp-prev')?.addEventListener('click', () => { _cPage--; rerenderTables(); });
-    document.getElementById('cp-next')?.addEventListener('click', () => { _cPage++; rerenderTables(); });
+    document.getElementById('pp-prev')?.addEventListener('click', () => { _pPage--; rerenderContent(); });
+    document.getElementById('pp-next')?.addEventListener('click', () => { _pPage++; rerenderContent(); });
+    document.getElementById('cp-prev')?.addEventListener('click', () => { _cPage--; rerenderContent(); });
+    document.getElementById('cp-next')?.addEventListener('click', () => { _cPage++; rerenderContent(); });
 };
 
-const rerenderTables = () => {
+const rerenderContent = () => {
     const content = _container.querySelector('.db-content');
     if (!content) return;
     content.innerHTML = `
@@ -250,19 +273,21 @@ const rerenderTables = () => {
         <input class="db-search" id="db-p-search" type="text" placeholder="Search by name or UUID" value="${esc(_pQuery)}">
         ${renderPlayers()}
         <div class="db-section-title" style="margin-top:40px">
-            Chat History <span class="db-count">${_chat?.length ?? 0}</span>
+            Chat History
             ${_chat?.length ? `<button class="btn-ghost" id="btn-export-csv" style="margin-left:auto">Export CSV</button>` : ''}
         </div>
-        <input class="db-search" id="db-c-search" type="text" placeholder="Search by player or message" value="${esc(_cQuery)}">
+        <div class="db-chat-controls">
+            <select class="db-player-select" id="db-player-select">
+                <option value="">Select a player...</option>
+                ${(_players ?? []).map(p => `<option value="${esc(p.uuid)}" ${_chatPlayerUuid === p.uuid ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+            </select>
+        </div>
         ${renderChat()}
         <div style="margin-top:40px">
             <button class="btn btn-danger" id="btn-clear-db">Clear Database</button>
         </div>
     `;
     bindEvents();
-    const pEl = document.getElementById('db-p-search');
-    const cEl = document.getElementById('db-c-search');
-    if (document.activeElement === pEl || document.activeElement === cEl) return;
 };
 
 const exportCsv = (chat) => {

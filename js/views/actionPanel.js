@@ -318,7 +318,7 @@ const fetchChat = async (uuid) => {
         if (sorted.length === 0) {
             el.innerHTML = '<div class="ap-chat-empty">No messages</div>';
         } else {
-            el.innerHTML = sorted.map(e => `<div class="ap-chat-entry"><span class="ap-chat-time">${fmtTime(e.sent_at)}</span><span class="ap-chat-content">${esc(e.content)}</span></div>`).join('');
+            el.innerHTML = sorted.map(e => `<div class="ap-chat-entry"><span class="ap-chat-time">${fmtTime(e.sent_at)}</span><span class="ap-chat-kind kind-tag kind-${esc(e.kind)}">${esc(e.kind)}</span><span class="ap-chat-content">${esc(e.content)}</span></div>`).join('');
         }
         el.scrollTop = el.scrollHeight;
     } catch {
