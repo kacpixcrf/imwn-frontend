@@ -217,7 +217,7 @@ const bind = (uuids) => {
         const portRaw = document.getElementById('ap-port').value.trim() || '25565';
         const port = Number(portRaw);
         if (!ip || !isValidIp(ip)) { toast('Invalid IP', true); return; }
-        if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }\
+        if (!Number.isInteger(port) || port < PORT_MIN || port > PORT_MAX) { toast('Invalid port (1-65535)', true); return; }
         let anyOk = false;
         for (const uuid of uuids) {
             const r = await joinServer(uuid, ip, port).catch(() => null);
