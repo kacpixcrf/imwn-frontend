@@ -1,9 +1,8 @@
 import { isConfigured } from './config.js';
-import { on, getView, setView, setPlayers, getDetailUuid } from './state.js';
+import { on, getView, setView, setPlayers } from './state.js';
 import { renderSettings } from './views/settings.js';
 import { mount as mountList, refresh as refreshList, syncSelection } from './views/playerList.js';
 import { mount as mountActions, refresh as refreshActions } from './views/actionPanel.js';
-import { renderDetail } from './views/playerDetail.js';
 import { listPlayers } from './api.js';
 
 const app = document.getElementById('app');
@@ -29,13 +28,6 @@ const renderMain = () => {
     mountActions(document.getElementById('right-panel'));
 };
 
-const renderDetailView = () => {
-    app.innerHTML = buildLayout();
-    document.getElementById('hdr-settings')?.addEventListener('click', () => setView('settings'));
-    mountList(document.getElementById('player-list'));
-    renderDetail(document.getElementById('right-panel'));
-};
-
 const render = () => {
     if (!isConfigured()) {
         stopPoll();
@@ -48,11 +40,6 @@ const render = () => {
     if (view === 'settings') {
         stopPoll();
         renderSettings(app, () => { setView('main'); startPoll(); render(); });
-        return;
-    }
-
-    if (view === 'detail') {
-        renderDetailView();
         return;
     }
 

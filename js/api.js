@@ -27,15 +27,3 @@ export const joinServer = (uuid, ip, port) =>
 
 export const disconnect = (uuids, reason) =>
     post('/api/control/disconnect', { target_uuids: uuids, ...(reason ? { reason } : {}) });
-
-export const allMessage = (message) =>
-    post('/api/chat/all/message', { message });
-
-export const allCommand = (command) =>
-    post('/api/chat/all/command', { command });
-
-export const allJoin = (ip, port) =>
-    post('/api/control/all/join', { ip, port: Number(port) });
-
-export const allDisconnect = (reason) =>
-    post('/api/control/all/disconnect', reason ? { reason } : {});

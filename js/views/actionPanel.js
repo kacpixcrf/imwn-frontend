@@ -31,15 +31,11 @@ const render = () => {
     const uuids = [...sel];
     const n = uuids.length;
 
-    if (n > 0) {
-        renderSelected(selPlayers, uuids);
-    } else {
-        renderAll();
+    if (n === 0) {
+        _container.innerHTML = '<div class="panel-empty">Select a player</div>';
+        return;
     }
-};
 
-const renderSelected = (selPlayers, uuids) => {
-    const n = uuids.length;
     _container.innerHTML = `
         <div class="selected-bar">
             ${selPlayers.map(p => `<span class="tag">${esc(p.name)}</span>`).join('')}
@@ -77,47 +73,11 @@ const renderSelected = (selPlayers, uuids) => {
             </div>
         </div>
     `;
-    bindSelected(uuids);
+
+    bind(uuids);
 };
 
-const renderAll = () => {
-    _container.innerHTML = `
-        <div class="main-panel">
-            <div class="section">
-                <div class="section-label">Message All</div>
-                <div class="row">
-                    <input id="ap-all-msg" type="text" placeholder="Message text">
-                    <button class="btn btn-accent" id="ap-btn-all-msg">Send</button>
-                </div>
-            </div>
-            <div class="section">
-                <div class="section-label">Command All</div>
-                <div class="row">
-                    <input id="ap-all-cmd" type="text" placeholder="No leading slash">
-                    <button class="btn btn-accent" id="ap-btn-all-cmd">Run</button>
-                </div>
-            </div>
-            <div class="section">
-                <div class="section-label">Join Server (menu players)</div>
-                <div class="row">
-                    <input id="ap-all-ip" type="text" placeholder="IP" style="flex:2">
-                    <input id="ap-all-port" type="number" placeholder="25565" style="flex:1;min-width:0">
-                    <button class="btn btn-accent" id="ap-btn-all-join">Join</button>
-                </div>
-            </div>
-            <div class="section">
-                <div class="section-label">Disconnect All</div>
-                <div class="row">
-                    <input id="ap-all-dc-reason" type="text" placeholder="Reason (optional)">
-                    <button class="btn btn-danger" id="ap-btn-all-dc">Disconnect</button>
-                </div>
-            </div>
-        </div>
-    `;
-    bindAll();
-};
-
-const bindSelected = (uuids) => {
+const bind = (uuids) => {
     document.getElementById('ap-clear')?.addEventListener('click', clearSelected);
 
     document.getElementById('ap-btn-msg')?.addEventListener('click', async () => {
@@ -152,38 +112,6 @@ const bindSelected = (uuids) => {
         const reason = document.getElementById('ap-dc-reason').value.trim() || null;
         const r = await api.disconnect(uuids, reason).catch(() => null);
         toast(r ? `Disconnected ${r.sent?.length ?? 0}` : 'Error', !r);
-    });
-};
-
-const bindAll = () => {
-    document.getElementById('ap-btn-all-msg')?.addEventListener('click', async () => {
-        const msg = document.getElementById('ap-all-msg').value.trim();
-        if (!msg) return;
-        const r = await api.allMessage(msg).catch(() => null);
-        toast(r ? 'Sent to all' : 'Error', !r);
-        if (r) document.getElementById('ap-all-msg').value = '';
-    });
-
-    document.getElementById('ap-btn-all-cmd')?.addEventListener('click', async () => {
-        const cmd = document.getElementById('ap-all-cmd').value.trim();
-        if (!cmd) return;
-        const r = await api.allCommand(cmd).catch(() => null);
-        toast(r ? 'Command sent to all' : 'Error', !r);
-        if (r) document.getElementById('ap-all-cmd').value = '';
-    });
-
-    document.getElementById('ap-btn-all-join')?.addEventListener('click', async () => {
-        const ip = document.getElementById('ap-all-ip').value.trim();
-        const port = document.getElementById('ap-all-port').value || '25565';
-        if (!ip) return;
-        const r = await api.allJoin(ip, port).catch(() => null);
-        toast(r ? `Join sent to ${r.sent?.length ?? 0}` : 'Error', !r);
-    });
-
-    document.getElementById('ap-btn-all-dc')?.addEventListener('click', async () => {
-        const reason = document.getElementById('ap-all-dc-reason').value.trim() || null;
-        const r = await api.allDisconnect(reason).catch(() => null);
-        toast(r ? 'Disconnected all' : 'Error', !r);
     });
 };
 
