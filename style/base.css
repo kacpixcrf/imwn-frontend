@@ -58,6 +58,10 @@ input:focus, textarea:focus {
     background: var(--surface-2);
 }
 
+input.input-invalid {
+    outline: 1px solid var(--danger);
+}
+
 * {
     border-radius: 0 !important;
 }

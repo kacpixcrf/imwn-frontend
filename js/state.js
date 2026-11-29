@@ -13,9 +13,11 @@ export const getPlayers = () => _players;
 export const setPlayers = (p) => {
     _loading = false;
     _players = p;
-    _selected = new Set([..._selected].filter(uuid => p.some(pl => pl.uuid === uuid)));
+    const filtered = new Set([..._selected].filter(uuid => p.some(pl => pl.uuid === uuid)));
+    const selectionChanged = filtered.size !== _selected.size;
+    _selected = filtered;
     emit('players');
-    emit('selection');
+    if (selectionChanged) emit('selection');
 };
 
 export const isLoading = () => _loading;
