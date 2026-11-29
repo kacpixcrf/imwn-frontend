@@ -490,3 +490,66 @@ th.sortable:hover {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+/* move grid */
+.move-grid {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 4px;
+    justify-content: start;
+}
+.move-btn {
+    padding: 6px 10px;
+    min-width: 44px;
+    text-align: center;
+    font-size: 12px;
+}
+.move-label {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding-right: 4px;
+    align-self: center;
+}
+
+/* inventory panel */
+.inv-grid {
+    margin-top: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+.inv-empty {
+    font-size: 12px;
+    color: var(--text-muted);
+    padding: 4px 0;
+}
+.inv-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    padding: 3px 6px;
+    background: var(--surface-2);
+}
+.inv-count {
+    font-family: var(--font-mono, monospace);
+    color: var(--accent);
+    min-width: 20px;
+    text-align: right;
+    flex-shrink: 0;
+}
+.inv-name {
+    flex: 1;
+    color: var(--text);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.inv-id {
+    color: var(--text-muted);
+    font-family: var(--font-mono, monospace);
+    font-size: 11px;
+    flex-shrink: 0;
+}

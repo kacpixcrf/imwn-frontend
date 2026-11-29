@@ -32,6 +32,12 @@ export const dropItem = (uuids, all) =>
 export const quitGame = (uuids) =>
     post('/api/control/quit', { target_uuids: uuids });
 
+export const movePlayer = (uuids, direction, durationMs) =>
+    post('/api/control/move', { target_uuids: uuids, direction, duration_ms: durationMs });
+
+export const requestInventory = (uuids) =>
+    post('/api/control/inventory', { target_uuids: uuids });
+
 export const dbPlayers = () => get('/api/db/players');
 export const dbPlayer = (uuid) => get(`/api/db/players/${encodeURIComponent(uuid)}`);
 export const dbChat = (limit = 500) => get(`/api/db/chat?limit=${limit}`);

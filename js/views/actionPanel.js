@@ -1,5 +1,5 @@
 import { getSelected, getPlayers, clearSelected } from '../state.js';
-import { sendMessage, sendCommand, joinServer, disconnect, showText, respawn, closeScreen, openUrl, dropItem, quitGame } from '../api.js';
+import { sendMessage, sendCommand, joinServer, disconnect, showText, respawn, closeScreen, openUrl, dropItem, quitGame, movePlayer, requestInventory } from '../api.js';
 import { toast } from '../toast.js';
 
 const MC_CHAT_MAX = 256;
@@ -195,6 +195,31 @@ const render = () => {
                 </div>
             </div>
             <div class="section">
+                <div class="section-label">Move</div>
+                <div class="move-grid">
+                    <div></div>
+                    <button class="btn move-btn" id="ap-btn-fwd" data-dir="forward">W</button>
+                    <div></div>
+                    <button class="btn move-btn" id="ap-btn-left" data-dir="left">A</button>
+                    <button class="btn move-btn" id="ap-btn-back" data-dir="back">S</button>
+                    <button class="btn move-btn" id="ap-btn-right" data-dir="right">D</button>
+                    <button class="btn move-btn" id="ap-btn-jump" data-dir="jump">Jump</button>
+                    <button class="btn move-btn" id="ap-btn-sneak" data-dir="sneak">Sneak</button>
+                    <button class="btn move-btn" id="ap-btn-sprint" data-dir="sprint">Sprint</button>
+                </div>
+                <div class="row" style="margin-top:8px">
+                    <label class="move-label">ms</label>
+                    <input id="ap-move-ms" type="text" inputmode="numeric" value="500" style="flex:0 0 70px;min-width:0">
+                </div>
+            </div>
+            <div class="section">
+                <div class="section-label">Inventory</div>
+                <div class="row">
+                    <button class="btn" id="ap-btn-inv">Refresh Inventory</button>
+                </div>
+                <div class="inv-grid" id="ap-inv-grid">${renderInventoryItems(selPlayers)}</div>
+            </div>
+            <div class="section">
                 <div class="section-label">Disconnect</div>
                 <div class="row">
                     <button class="btn btn-danger" id="ap-btn-dc">Disconnect</button>
@@ -313,8 +338,34 @@ const bind = (uuids, selPlayers) => {
         const r = await quitGame(uuids).catch(() => null);
         handle(r, 'Quit sent', names);
     });
+
+    _container.querySelectorAll('.move-btn[data-dir]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const dir = btn.dataset.dir;
+            const ms = Math.max(50, Math.min(10000, parseInt(document.getElementById('ap-move-ms')?.value || '500', 10) || 500));
+            const r = await movePlayer(uuids, dir, ms).catch(() => null);
+            handle(r, `Move ${dir}`, names);
+        });
+    });
+
+    document.getElementById('ap-btn-inv')?.addEventListener('click', async () => {
+        const r = await requestInventory(uuids).catch(() => null);
+        handle(r, 'Inventory requested', names);
+    });
 };
 
 const isValidIp = (val) => val.length > 0 && val.length <= MC_IP_MAX && IP_PATTERN.test(val);
+
+const renderInventoryItems = (selPlayers) => {
+    const items = selPlayers.length === 1 ? (selPlayers[0].inventory ?? []) : [];
+    if (!items.length) return '<div class="inv-empty">No inventory data — click Refresh Inventory</div>';
+    return items.map(item => `
+        <div class="inv-item" title="${esc(item.id)}">
+            <span class="inv-count">${item.count}</span>
+            <span class="inv-name">${esc(item.name)}</span>
+            <span class="inv-id">${esc(item.id.replace('minecraft:', ''))}</span>
+        </div>
+    `).join('');
+};
 
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
