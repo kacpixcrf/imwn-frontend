@@ -9,6 +9,7 @@ import { listPlayers } from './api.js';
 const app = document.getElementById('app');
 let pollId = null;
 let splashDone = false;
+let returnPath = '/dashboard';
 
 const route = () => window.location.pathname;
 
@@ -29,73 +30,74 @@ const dismissSplash = () => {
     }, 400);
 };
 
-const buildLayout = (activePath) => `
-    <div class="layout">
-        <div class="sidebar">
-            <div class="sidebar-header">
-                <span class="sidebar-title" style="cursor:pointer" id="hdr-home">imwn</span>
-                <div class="header-actions">
-                    <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" id="hdr-db">Database</button>
-                    <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" id="hdr-settings">Settings</button>
-                </div>
-            </div>
-            <div class="sidebar-body" id="player-list"></div>
-        </div>
-        <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column"></div>
-    </div>
+const buildHeader = (activePath) => `
+    <header class="app-header">
+        <span class="app-title" id="hdr-home">imwn</span>
+        <nav class="header-nav">
+            <button class="btn-ghost ${activePath === '/dashboard' ? 'active' : ''}" id="hdr-dashboard">Dashboard</button>
+            <button class="btn-ghost ${activePath === '/database' ? 'active' : ''}" id="hdr-db">Database</button>
+            <button class="btn-ghost ${activePath === '/settings' ? 'active' : ''}" id="hdr-settings">Settings</button>
+        </nav>
+    </header>
 `;
 
 const bindHeader = (activePath) => {
-    document.getElementById('hdr-home')?.addEventListener('click', () => navigateTo('/'));
-    document.getElementById('hdr-settings')?.addEventListener('click', () =>
-        navigateTo(activePath === '/settings' ? '/' : '/settings')
-    );
-    document.getElementById('hdr-db')?.addEventListener('click', () =>
-        navigateTo(activePath === '/database' ? '/' : '/database')
-    );
+    document.getElementById('hdr-home')?.addEventListener('click', () => navigateTo('/dashboard'));
+    document.getElementById('hdr-dashboard')?.addEventListener('click', () => navigateTo('/dashboard'));
+    document.getElementById('hdr-settings')?.addEventListener('click', () => navigateTo('/settings'));
+    document.getElementById('hdr-db')?.addEventListener('click', () => navigateTo('/database'));
 };
 
 const render = () => {
     const path = route();
 
+    if (path === '/' || path === '') {
+        history.replaceState(null, '', isConfigured() ? '/dashboard' : '/settings');
+        render();
+        return;
+    }
+
     if (!isConfigured()) {
         stopPoll();
         dismissSplash();
-        if (path !== '/settings') {
-            history.replaceState(null, '', '/settings');
-        }
-        app.innerHTML = buildLayout('/settings');
+        returnPath = (path !== '/settings') ? path : '/dashboard';
+        if (path !== '/settings') history.replaceState(null, '', '/settings');
+        app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
         bindHeader('/settings');
-        mountList(document.getElementById('player-list'));
-        renderSettings(document.getElementById('right-panel'), () => {
+        renderSettings(document.getElementById('page-content'), () => {
             startPoll();
-            navigateTo('/');
+            navigateTo(returnPath);
         });
         return;
     }
 
     if (path === '/settings') {
         stopPoll();
-        app.innerHTML = buildLayout('/settings');
+        app.innerHTML = buildHeader('/settings') + `<div class="page-body page-body-centered" id="page-content"></div>`;
         bindHeader('/settings');
-        mountList(document.getElementById('player-list'));
-        renderSettings(document.getElementById('right-panel'), () => {
+        renderSettings(document.getElementById('page-content'), () => {
             startPoll();
-            navigateTo('/');
+            navigateTo(returnPath);
         });
         return;
     }
 
     if (path === '/database') {
-        app.innerHTML = buildLayout('/database');
+        app.innerHTML = buildHeader('/database') + `<div class="page-body" id="page-content"></div>`;
         bindHeader('/database');
-        mountList(document.getElementById('player-list'));
-        mountDatabase(document.getElementById('right-panel'));
+        mountDatabase(document.getElementById('page-content'));
         return;
     }
 
-    app.innerHTML = buildLayout('/');
-    bindHeader('/');
+    app.innerHTML = buildHeader('/dashboard') + `
+        <div class="page-body dashboard-layout">
+            <div class="sidebar">
+                <div class="sidebar-body" id="player-list"></div>
+            </div>
+            <div id="right-panel" style="overflow:hidden;display:flex;flex-direction:column"></div>
+        </div>
+    `;
+    bindHeader('/dashboard');
     mountList(document.getElementById('player-list'));
     mountActions(document.getElementById('right-panel'));
 };
